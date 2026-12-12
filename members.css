@@ -173,6 +173,41 @@
 .members-filter-toggle input:checked + span { color: var(--accent, #ffc43d) }
 .members-filter-toggle:focus-within { outline: 2px solid var(--accent, #ffc43d); outline-offset: 2px }
 .members-branch-legend { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; margin: 0 0 .75rem; color: var(--ink-2, #c0bdaf); font-size: .78rem }
+.member-role-guide { margin: .75rem 0; border: 1px solid rgba(255,196,61,.2); border-radius: 10px; background: #101115; font-size: .85rem }
+.member-role-guide > summary { min-height: 44px; padding: .7rem .85rem; color: var(--accent, #ffc43d); cursor: pointer }
+.member-role-guide > summary:focus-visible { outline: 2px solid var(--accent, #ffc43d); outline-offset: -3px }
+.member-role-guide > p { margin: 0; padding: 0 .85rem .8rem; line-height: 1.6 }
+.member-role-guide strong { color: var(--ink, #f3efe3) }
+.member-role-note, .member-role-legacy { color: #a6aebb; font-size: .78rem; line-height: 1.5 }
+.game-role-capacity { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: .5rem; padding: 0 .85rem .8rem }
+.game-role-capacity-row { display: grid; gap: .35rem; padding: .6rem .7rem; border: 1px solid rgba(255,255,255,.09); border-radius: 8px; background: rgba(255,255,255,.025) }
+.game-role-capacity-row > strong { color: var(--accent, #ffc43d) }
+.game-role-capacity-row > span { color: var(--ink-2, #c0bdaf); font-size: .78rem }
+.member-role-stack { display: grid; gap: .35rem }
+.member-game-role-line { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem }
+.roster-table .member-role-cell { min-width: 180px }
+.member-legacy-role { grid-column: 1 / -1; margin: 0; padding: .7rem; border: 1px dashed rgba(255,196,61,.3); border-radius: 8px; font-size: .8rem }
+.member-legacy-role[hidden] { display: none }
+.member-game-role-group > p { margin: 0 0 .65rem; font-size: .8rem }
+.member-game-role-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .7rem }
+.member-game-role-field[hidden] { display: none }
+.member-game-role-field small { font-size: .7rem; line-height: 1.45; color: #a6aebb }
+.role-guide { margin-bottom: 1rem }
+.role-guide h3 { margin: 0; font-size: 1.05rem }
+.role-guide h4 { margin: .85rem 0 .35rem; color: var(--accent, #ffc43d); font-size: .9rem }
+.role-guide p, .role-guide li { color: var(--ink-2, #c0bdaf); font-size: .86rem; line-height: 1.65 }
+.role-guide strong { color: var(--ink, #f3efe3) }
+.role-guide ul, .role-guide ol { margin: .4rem 0 .8rem; padding-left: 1.3rem }
+.role-guide ul { list-style: disc }
+.role-guide ol { list-style: decimal }
+.role-guide li + li { margin-top: .5rem }
+.role-guide-scopes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .7rem }
+.role-guide-scopes > section { padding: .75rem; border: 1px solid rgba(255,196,61,.2); border-radius: 8px; background: rgba(255,196,61,.035) }
+.role-guide-scopes h4 { margin-top: 0 }
+.role-guide-scopes p { margin-bottom: 0 }
+.role-guide-example { padding: .75rem; border-left: 3px solid var(--accent, #ffc43d); background: rgba(255,196,61,.06); border-radius: 0 8px 8px 0 }
+.role-guide-source { display: inline-flex; align-items: center; min-height: 44px; color: var(--accent, #ffc43d); font-size: .85rem; line-height: 1.5; text-underline-offset: .2em }
+.role-guide-source:focus-visible { outline: 2px solid var(--accent, #ffc43d); outline-offset: 3px }
 .branch-badge { display: inline-flex; align-items: center; margin: .08rem .2rem .08rem 0; padding: .16rem .45rem; border: 1px solid; border-radius: 999px; font-size: .76rem; font-weight: 650; white-space: nowrap }
 .branch-badge-1, .branch-row-1, .branch-choice-1, .chart-bar-branch-1, .capacity-branch-fill.branch-1, .hx-branch-1 { --branch-color: #ffd35a; --branch-rgb: 255,211,90 }
 .branch-badge-2, .branch-row-2, .branch-choice-2, .chart-bar-branch-2, .capacity-branch-fill.branch-2, .hx-branch-2 { --branch-color: #d7a2ff; --branch-rgb: 215,162,255 }
@@ -182,12 +217,15 @@
 .branch-badge-6, .branch-row-6, .branch-choice-6, .chart-bar-branch-6, .capacity-branch-fill.branch-6, .hx-branch-6 { --branch-color: #95ed78; --branch-rgb: 149,237,120 }
 .branch-badge[class*="branch-badge-"] { color: var(--branch-color); border-color: rgba(var(--branch-rgb), .42); background: rgba(var(--branch-rgb), .12) }
 .roster-table tr[class*="branch-row-"] td:first-child { box-shadow: inset 3px 0 var(--branch-color) }
+.roster-table tr.is-inactive, .member-card.is-inactive { --branch-color: #929ba9; --branch-rgb: 146,155,169 }
+.roster-table tr.is-inactive td { color: #a6aebb; background: rgba(146,155,169,.04) }
+.roster-table tr.is-inactive .branch-badge, .member-card.is-inactive .branch-badge { border-color: rgba(146,155,169,.3); background: rgba(146,155,169,.08); color: #a6aebb }
 .members-table-wrap { width: 100%; max-height: calc(100vh - 6rem); max-height: calc(100dvh - 6rem); overflow: auto; border: 1px solid rgba(255,196,61,.14); border-radius: 6px }
 .members-table-wrap table { width: 100%; border-collapse: collapse; text-align: left; font-size: .86rem; line-height: 1.45 }
 .members-table-wrap th, .members-table-wrap td { padding: .7rem; border-bottom: 1px solid rgba(255,255,255,.08); vertical-align: top }
 .members-table-wrap th { position: sticky; top: 0; z-index: 2; background: #15161a; color: var(--accent, #ffc43d); white-space: nowrap; box-shadow: inset 0 -1px rgba(255,196,61,.28) }
 .members-table-wrap tr:last-child td { border-bottom: 0 }
-.roster-table { min-width: 1200px }
+.roster-table { min-width: 1360px }
 .roster-table td { min-width: 92px; max-width: 240px; overflow-wrap: anywhere }
 .roster-table .edit-column { min-width: 130px }
 .member-row-actions { display: flex; gap: .4rem }
@@ -230,7 +268,9 @@
 .member-form-grid label.is-locked .hx-select-trigger, .member-form-grid label.is-locked select { border-color: rgba(255,77,77,.45); color: #ff4d4d }
 .member-form-grid label.is-locked .hx-select-label::after { content: " · khóa vì đã out"; color: var(--ink-3, #b7ad9c) }
 .member-field { display: grid; gap: .3rem; min-width: 0 }
-.member-field-hint { color: var(--accent, #ffc43d); font-size: .76rem; line-height: 1.4 }
+.member-form-grid .member-guild-name-option { display: flex; align-items: center; gap: .45rem; min-height: 36px; font-size: .76rem; cursor: pointer }
+.member-guild-name-option input { flex: none; width: 18px; min-height: 18px; margin: 0; padding: 0; accent-color: var(--accent, #ffc43d) }
+.member-field-hint { color: var(--accent, #ffc43d); font-size: .76rem; line-height: 1.4; overflow-wrap: anywhere }
 .member-field-hint.is-success { color: #73d8a4 }
 .member-field-hint[hidden] { display: none }
 .members-paste-control input { padding-right: 5.4rem }
@@ -241,6 +281,9 @@
 
 /* Game names: one-tap copy because they often contain special characters. */
 .hx-icon { display: block; width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round }
+.member-game-name { display: grid; gap: .2rem; min-width: 0 }
+.game-name-note { color: var(--ink-3, #b7ad9c); font-size: .7rem; line-height: 1.4 }
+.roster-table tr.is-inactive .game-name-note, .member-card.is-inactive .game-name-note { color: #929ba9 }
 .game-name { display: inline-flex; align-items: flex-start; gap: .4rem; max-width: 100% }
 .game-name-text { min-width: 0; overflow-wrap: anywhere }
 .copy-game-button {
@@ -315,7 +358,7 @@
 .branch-choice-all { grid-column: 1 / -1 }
 .activity-badge { display: inline-flex; padding: .2rem .55rem; border: 1px solid; border-radius: 999px; font-size: .75rem; font-weight: 700 }
 .activity-badge.active { border-color: rgba(115,216,164,.35); background: rgba(115,216,164,.1); color: #9be8bb }
-.activity-badge.inactive { border-color: rgba(255,77,77,.45); background: rgba(224,36,36,.12); color: #ff4d4d }
+.activity-badge.inactive { border-color: rgba(146,155,169,.3); background: rgba(146,155,169,.1); color: #a6aebb }
 
 /* Pinch and double-tap zoom stay off on touch screens; scrolling is still allowed. */
 .members-page, .members-page * { touch-action: pan-x pan-y }
@@ -603,57 +646,66 @@
     .members-filter-clear:disabled { opacity: .4 }
     .members-branch-legend, .members-table-wrap { display: none }
 
-    .member-card-list { display: grid; gap: .7rem; margin: 0; padding: 0; list-style: none }
-    #membersPanel:has(#addMemberButton:not([hidden])) .member-card-list { padding-bottom: 4.5rem }
+    .member-card-list { display: block; margin: 0; padding: 0; overflow: hidden; border: 1px solid rgba(255,255,255,.12); border-radius: 12px; list-style: none }
+    .member-card-list:empty { display: none }
+    #membersPanel:has(#addMemberButton:not([hidden])) .member-card-list { margin-bottom: 4.5rem }
     .member-card {
         position: relative;
-        padding: .9rem .95rem .85rem 1.1rem;
-        overflow: hidden;
-        border: 1px solid rgba(var(--branch-rgb, 255,196,61), .22);
-        border-radius: 18px;
-        background: linear-gradient(135deg, rgba(var(--branch-rgb, 255,196,61), .1), rgba(255,255,255,.02) 60%), #0d0e12;
+        border-bottom: 1px solid rgba(255,255,255,.08);
+        background: linear-gradient(90deg, rgba(var(--branch-rgb, 255,196,61), .06), transparent 65%), #0d0e12;
     }
+    .member-card:last-child { border-bottom: 0 }
     .member-card::before {
         position: absolute;
-        top: .9rem;
-        bottom: .9rem;
+        top: 0;
+        bottom: 0;
         left: 0;
         width: 3px;
-        border-radius: 0 3px 3px 0;
         background: var(--branch-color, var(--accent, #ffc43d));
+        pointer-events: none;
         content: "";
     }
-    .member-card.is-inactive { background: rgba(255,255,255,.015) }
-    .member-card.is-inactive .member-card-title strong { color: var(--ink-2, #c0bdaf) }
-    .member-card-head { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; align-items: center; gap: .75rem }
-    .member-card-index {
+    .member-card.is-inactive { background: #15171c }
+    .member-card.is-inactive .member-card-title strong, .member-card.is-inactive .member-card-meta dd { color: #a6aebb }
+    .member-card.is-inactive .member-card-game-name { color: #929ba9 }
+    .member-card-head {
         display: grid;
-        width: 40px;
-        height: 40px;
-        place-items: center;
-        border: 1px solid rgba(var(--branch-rgb, 255,196,61), .35);
-        border-radius: 12px;
-        background: rgba(var(--branch-rgb, 255,196,61), .14);
-        color: var(--branch-color, var(--accent, #ffc43d));
-        font-size: .9rem;
-        font-weight: 800;
-        font-variant-numeric: tabular-nums;
+        grid-template-columns: 24px minmax(0, 1fr) auto 14px;
+        align-items: center;
+        gap: .5rem;
+        min-height: 60px;
+        padding: .5rem .7rem;
+        list-style: none;
+        cursor: pointer;
     }
-    .member-card-title { display: grid; min-width: 0; gap: .1rem }
-    .member-card-title strong { font-size: 1rem; line-height: 1.3; overflow-wrap: anywhere }
-    .member-card-title .game-name { display: flex; align-items: center; gap: .45rem; min-width: 0; color: var(--ink-2, #c0bdaf); font-size: .85rem }
-    .member-card-title .game-name-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
-    .member-card-title .game-name.is-missing { color: var(--ink-3, #b7ad9c); font-style: italic }
-    .copy-game-button { width: 34px; height: 34px; border-radius: 10px }
+    .member-card-head::-webkit-details-marker { display: none }
+    .member-card-head:focus-visible { outline: 2px solid var(--accent, #ffc43d); outline-offset: -3px }
+    .member-card-details[open] > .member-card-head { background: rgba(255,255,255,.035) }
+    .member-card-index {
+        color: var(--branch-color, var(--accent, #ffc43d));
+        font-size: .75rem;
+        font-weight: 700;
+        font-variant-numeric: tabular-nums;
+        text-align: center;
+    }
+    .member-card-title { display: grid; min-width: 0; gap: .1rem; line-height: 1.3 }
+    .member-card-title strong, .member-card-game-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+    .member-card-title strong { color: var(--ink, #f3efe3); font-size: .9rem }
+    .member-card-game-name { color: var(--ink-2, #c0bdaf); font-size: .75rem }
+    .member-card-game-name.is-missing { font-style: italic }
+    .member-card-head .activity-badge { padding: .15rem .4rem; font-size: .66rem }
+    .member-card-chevron { color: #929ba9; transition: transform .2s ease }
+    .member-card-chevron .hx-icon { width: 14px; height: 14px }
+    .member-card-details[open] .member-card-chevron { transform: rotate(180deg) }
+    .member-card-content { padding: .85rem; border-top: 1px solid rgba(255,255,255,.07) }
+    .copy-game-button { width: 44px; height: 44px; border-radius: 10px }
     .copy-game-button .hx-icon { width: 16px; height: 16px }
     .copy-game-button.is-copied::after { display: none }
     .member-card-meta {
         display: grid;
-        grid-template-columns: 1fr 1fr;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
         gap: .6rem .8rem;
-        margin-top: .8rem;
-        padding-top: .75rem;
-        border-top: 1px solid rgba(255,255,255,.07);
+        margin: 0;
     }
     .member-card-meta > div { min-width: 0 }
     .member-card-meta .wide { grid-column: 1 / -1 }
@@ -740,11 +792,17 @@
         background: #111214;
     }
     .member-form-grid { grid-template-columns: 1fr; gap: .8rem }
+    .member-game-role-fields { grid-template-columns: 1fr }
+    .game-role-capacity { grid-template-columns: 1fr }
+    .role-guide-scopes { grid-template-columns: 1fr }
+    .member-role-guide > summary { font-size: .78rem }
     .member-form-grid label { font-size: .82rem }
     .branch-choice-list { grid-template-columns: 1fr 1fr }
     .branch-choice { min-height: 46px; border-radius: 12px; font-size: .88rem }
     .branch-choice input, .member-checkbox-label input { width: 20px; min-height: 20px }
     .member-form-grid .member-checkbox-label { min-height: 48px; border-radius: 12px }
+    .member-form-grid .member-guild-name-option { min-height: 44px; font-size: .8rem }
+    .member-guild-name-option input { width: 20px; min-height: 20px }
     .members-paste-control input { padding-right: 5.8rem }
     .members-paste-button { min-height: 36px; padding: .35rem .7rem; border-radius: 10px; font-size: .85rem }
 

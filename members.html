@@ -7,7 +7,7 @@
     <meta name="description" content="Bảng quản lý thành viên nội bộ HEX ALLIANCE.">
     <title>Bảng thành viên | HEXϟALLIANCE</title>
     <link rel="stylesheet" href="hex-alliance.css?v=11">
-    <link rel="stylesheet" href="members.css?v=17">
+    <link rel="stylesheet" href="members.css?v=19">
 </head>
 <body class="members-page">
     <header class="members-header">
@@ -104,8 +104,8 @@
                         <div class="chart-list" id="branchStats" role="list"></div>
                     </div>
                     <div class="members-card">
-                        <h3>Cơ cấu chức vụ</h3>
-                        <p class="chart-caption">Số lượng thành viên theo chức vụ.</p>
+                        <h3>Vai trò cộng đồng/box</h3>
+                        <p class="chart-caption">Vai trò chung, tách biệt với số suất quyền trong game.</p>
                         <div class="chart-list role-chart" id="roleStats" role="list"></div>
                     </div>
                     <div class="members-card activity-card">
@@ -134,6 +134,15 @@
                         <span>Thêm thành viên</span>
                     </button>
                 </div>
+                <details class="member-role-guide">
+                    <summary>Vai trò trong box khác quyền trong game</summary>
+                    <p><strong>Chủ quân đoàn:</strong> chỉ 1 người quản lý toàn bộ 6 nhánh. <strong>Trong game:</strong> mỗi HAL có tối đa 1 Quyền chủ quân đoàn và 3 Kì cựu.</p>
+                    <p>Ngoài Chủ quân đoàn toàn hệ thống, các vai trò trong cộng đồng/box không bị giới hạn theo số suất của game. Chưa được cấp quyền trong game không có nghĩa là vai trò thấp hơn hay đóng góp ít hơn.</p>
+                    <p class="member-role-note">Quyền game là quyền thao tác theo từng nhánh, không phải bảng xếp hạng hay sự ưu tiên giữa các thành viên. Dữ liệu chức vụ cũ được giữ để xác nhận lại, không tự suy ra quyền.</p>
+                    <p id="communityOwnerCount"></p>
+                    <div class="game-role-capacity" id="gameRoleCapacity"></div>
+                    <p class="member-role-note">Số suất đã xác nhận tính cả thành viên Inactive còn trong quân đoàn. Đánh dấu đã out sẽ bỏ quyền game khi lưu.</p>
+                </details>
                 <div class="members-filters" id="memberFilters">
                     <label class="members-search-field"><span class="members-filter-label">Tìm kiếm</span><input id="memberSearch" type="search" placeholder="Họ tên, tên game, chi nhánh" enterkeyhint="search"></label>
                     <button class="members-filter-button" id="filterToggle" type="button" aria-expanded="false" aria-controls="filterExtra">
@@ -143,7 +152,7 @@
                     </button>
                     <div class="members-filter-extra" id="filterExtra">
                         <label><span class="members-filter-label">Chi nhánh</span><select id="branchFilter"><option value="">Tất cả chi nhánh</option></select></label>
-                        <label><span class="members-filter-label">Chức vụ</span><select id="roleFilter"><option value="">Tất cả chức vụ</option></select></label>
+                        <label><span class="members-filter-label">Vai trò box</span><select id="roleFilter"><option value="">Tất cả vai trò box</option></select></label>
                         <label><span class="members-filter-label">Quân đoàn</span><select id="guildStatusFilter">
                             <option value="">Tất cả</option>
                             <option value="in">Đang ở quân đoàn</option>
@@ -166,7 +175,7 @@
                         <thead><tr>
                             <th>STT</th><th>Họ tên</th><th>Năm sinh</th><th>Tên game</th>
                             <th>Chi nhánh trực thuộc</th><th>Đang ở các quân đoàn</th>
-                            <th>Chức vụ</th><th>Trạng thái</th><th>Ghi chú</th><th class="edit-column" hidden>Thao tác</th>
+                            <th>Vai trò cộng đồng/box</th><th>Quyền trong game</th><th>Trạng thái</th><th>Ghi chú</th><th class="edit-column" hidden>Thao tác</th>
                         </tr></thead>
                         <tbody id="memberRows"></tbody>
                     </table>
@@ -177,12 +186,44 @@
 
             <section class="members-panel" id="instructionsPanel" role="tabpanel" hidden>
                 <h2>Hướng dẫn sử dụng</h2>
-                <p class="guide-intro">Làm từng bước nhé. Số thứ tự tự xếp lại, bạn không cần nhập.</p>
+                <p class="guide-intro">Phân biệt vai trò trước, rồi xem cách dùng bảng bên dưới nhé.</p>
+                <section class="members-card role-guide" aria-labelledby="roleGuideTitle">
+                    <h3 id="roleGuideTitle">Vai trò trong box và quyền trong game — hiểu đơn giản</h3>
+                    <p><strong>Nhớ một điều:</strong> vai trò trong box là <strong>công việc được giao</strong>. Quyền trong game là <strong>quyền thao tác mà trò chơi cho phép</strong>. Hai mục này được ghi riêng.</p>
+                    <div class="role-guide-scopes">
+                        <section>
+                            <h4>Trong cộng đồng/box</h4>
+                            <p>Ban quản lý giao nhiệm vụ rồi mới xác nhận vai trò. Có thể có nhiều <strong>Quyền chủ</strong> và <strong>Kì cựu</strong>; không bị giới hạn theo số suất của game.</p>
+                        </section>
+                        <section>
+                            <h4>Trong game</h4>
+                            <p>Mỗi HAL chỉ có tối đa <strong>1 Quyền chủ</strong> và <strong>3 Kì cựu</strong>. Quyền được ghi theo từng HAL, không tự có chỉ vì bạn giữ vai trò trong box.</p>
+                        </section>
+                    </div>
+                    <p><strong>Chủ quân đoàn:</strong> chỉ có <strong>1 người</strong> phụ trách toàn bộ 6 HAL.</p>
+                    <p class="role-guide-example"><strong>Ví dụ:</strong> một nhánh có 5 người được giao nhiệm vụ Kì cựu. Cả 5 vẫn là Kì cựu trong box, nhưng game chỉ có 3 suất. Hai người chưa có suất game <strong>vẫn giữ vai trò và trách nhiệm được giao</strong>, không phải bị hạ chức hay đóng góp ít hơn.</p>
+                    <p>Ô <strong>Chưa xác nhận</strong> nghĩa là thông tin trên bảng cần được Ban quản lý xác nhận lại, không có nghĩa là mất chức.</p>
+                    <h4>Nhận vai trò thì cần làm gì?</h4>
+                    <ul>
+                        <li><strong>Kì cựu:</strong> thường xuyên tuyển người mới, nhắc thành viên tham gia hoạt động chung đúng lịch và quản lý box/bot chat ở nhánh được giao. Vào game sinh hoạt chung khác với chỉ tự cày game.</li>
+                        <li><strong>Quyền chủ trong tổ chức/box:</strong> hỗ trợ Chủ quân đoàn bao quát <strong>toàn bộ 6 nhánh</strong>, giải quyết việc nhỏ phát sinh. Cần nắm rõ toàn bộ thông báo và tin nhắn ghim để hướng dẫn đúng cho mọi người.</li>
+                    </ul>
+                    <h4>Muốn nhận nhiệm vụ? Làm theo 4 bước</h4>
+                    <ol>
+                        <li><strong>Sắp xếp thời gian trước.</strong> Không để việc quân đoàn ảnh hưởng đến học tập, công việc và cuộc sống.</li>
+                        <li><strong>Liên hệ Ban quản lý.</strong> Muốn làm Quyền chủ thì trao đổi trực tiếp với Chủ quân đoàn; cần gắn bó lâu dài và có khả năng, tinh thần quản lý.</li>
+                        <li><strong>Chờ được xem xét và phân công.</strong> Vai trò trong box và quyền game được xác nhận riêng; không tự suy ra từ danh hiệu trong game.</li>
+                        <li><strong>Tham gia box quản lý riêng.</strong> Người giữ chức vụ phải vào nhóm để nhận thông báo và phối hợp. Người đã nhận việc có trách nhiệm hướng dẫn, hỗ trợ người mới.</li>
+                    </ol>
+                    <p>Phạm vi phụ trách có thể được điều chỉnh theo nhu cầu của HAL và lịch học, lịch làm của từng người.</p>
+                    <p class="member-role-note"><strong>Đừng chỉ nhìn danh hiệu trong game để so sánh.</strong> Hãy xem cả hai mục và nhiệm vụ được giao. Nếu chưa rõ, hỏi Ban quản lý.</p>
+                    <a class="role-guide-source" href="https://drive.google.com/file/d/1URmEaPHN7nezEVN6IZgKa-4TtdoCc_Qm/view" target="_blank" rel="noopener noreferrer">Đọc thông báo gốc của Ban quản lý HAL (Google Drive)</a>
+                </section>
                 <div class="guide-grid">
                     <article class="members-card guide-card">
                         <span class="guide-number">1</span>
                         <h3>Mở danh sách</h3>
-                        <p>Bấm <strong>HEX ALLIANCE</strong> để xem các thành viên. Gõ tên vào ô tìm kiếm nếu muốn tìm một người.</p>
+                        <p>Bấm <strong>HEX ALLIANCE</strong> để xem các thành viên. Trên điện thoại, chạm vào một dòng để mở chi tiết, chạm lại để thu gọn. Thành viên <strong>Inactive</strong> hiển thị bằng tông xám. Gõ tên vào ô tìm kiếm nếu muốn tìm một người.</p>
                     </article>
                     <article class="members-card guide-card">
                         <span class="guide-number">2</span>
@@ -192,17 +233,17 @@
                     <article class="members-card guide-card">
                         <span class="guide-number">3</span>
                         <h3>Thêm thành viên</h3>
-                        <p>Bấm <strong>Thêm thành viên</strong>, điền thông tin, chọn chi nhánh và trạng thái, rồi bấm <strong>Lưu</strong>.</p>
+                        <p>Bấm <strong>Thêm thành viên</strong>, điền thông tin, chọn chi nhánh và trạng thái, rồi bấm <strong>Lưu</strong>. Tích <strong>Đã đổi tên theo quân đoàn</strong> để tên game hiển thị và sao chép có tiền tố <strong>HALϟ</strong>; bỏ tích để giữ nguyên tên đã nhập.</p>
                     </article>
                     <article class="members-card guide-card">
                         <span class="guide-number">4</span>
                         <h3>Sửa thông tin</h3>
-                        <p>Bấm <strong>Sửa</strong> ở dòng cần đổi. Tích <strong>Đã out quân đoàn</strong> nếu người đó đã rời (trạng thái tự chuyển sang Inactive), rồi bấm <strong>Lưu</strong>. Ghi chú cũ vẫn được giữ. Muốn xóa thì mở <strong>Sửa</strong>, bấm <strong>Xóa thành viên</strong>, xác nhận và nhập lại mật khẩu sửa.</p>
+                        <p>Bấm <strong>Sửa</strong> ở dòng cần đổi (trên điện thoại, mở chi tiết thành viên trước). Tích <strong>Đã out quân đoàn</strong> nếu người đó đã rời (trạng thái tự chuyển sang Inactive), rồi bấm <strong>Lưu</strong>. Ghi chú cũ vẫn được giữ. Muốn xóa thì mở <strong>Sửa</strong>, bấm <strong>Xóa thành viên</strong>, xác nhận và nhập lại mật khẩu sửa.</p>
                     </article>
                     <article class="members-card guide-card">
                         <span class="guide-number">5</span>
                         <h3>Lọc danh sách</h3>
-                        <p>Dùng bộ lọc Quân đoàn, chi nhánh hoặc chức vụ để tìm người. Số thứ tự sẽ tự xếp lại theo kết quả.</p>
+                        <p>Dùng bộ lọc Quân đoàn, chi nhánh hoặc vai trò box để tìm người. Số thứ tự sẽ tự xếp lại theo kết quả.</p>
                     </article>
                     <article class="members-card guide-card">
                         <span class="guide-number">6</span>
@@ -243,12 +284,17 @@
                 <div class="member-field">
                     <label for="memberGameName">Tên game</label>
                     <div class="members-password-control members-paste-control">
-                        <input id="memberGameName" name="game_name" maxlength="500" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">
+                        <input id="memberGameName" name="game_name" maxlength="500" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-describedby="gameNamePreview gameNameHint">
                         <button class="members-password-toggle members-paste-button" id="pasteGameNameButton" type="button" aria-label="Dán tên game từ bộ nhớ tạm" title="Dán từ bộ nhớ tạm">
                             <svg class="hx-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="3" width="8" height="4" rx="1"/><path d="M16 5h2a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h2"/></svg>
                             <span>Dán</span>
                         </button>
                     </div>
+                    <label class="member-guild-name-option" for="renamedForGuild">
+                        <input type="checkbox" id="renamedForGuild" name="renamed_for_guild">
+                        <span>Đã đổi tên theo quân đoàn</span>
+                    </label>
+                    <small class="member-field-hint" id="gameNamePreview" aria-live="polite"></small>
                     <small class="member-field-hint" id="gameNameHint" role="status" hidden></small>
                 </div>
                 <label>Chi nhánh trực thuộc<select name="home_branch"></select></label>
@@ -256,14 +302,21 @@
                     <legend>Đang ở các quân đoàn</legend>
                     <div class="branch-choice-list" id="currentBranchChoices"></div>
                 </fieldset>
-                <label>Chức vụ<select name="role"></select></label>
+                <label>Vai trò cộng đồng/box<select name="community_role"></select></label>
+                <input type="hidden" name="role" id="memberLegacyRoleValue">
+                <p class="member-legacy-role" id="memberLegacyRole" hidden></p>
+                <fieldset class="branch-choice-group member-game-role-group">
+                    <legend>Quyền trong game — theo từng HAL</legend>
+                    <p id="memberGameRoleHint" class="member-role-note"></p>
+                    <div class="member-game-role-fields" id="memberGameRoles"></div>
+                </fieldset>
                 <label>Trạng thái<select name="activity_status">
                     <option value="active">Active</option>
                     <option value="inactive">Inactive</option>
                 </select></label>
                 <label class="member-checkbox-label" for="leftGuild">
                     <input type="checkbox" id="leftGuild" name="left_guild">
-                    <span>Đã out quân đoàn<small>Out quân đoàn luôn là Inactive</small></span>
+                    <span>Đã out quân đoàn<small>Chuyển Inactive và bỏ quyền game khi lưu</small></span>
                 </label>
                 <label>Ghi chú<input name="status" maxlength="500"></label>
                 <input type="hidden" id="memberColumn1" name="column_1">
@@ -307,6 +360,7 @@
         </form>
     </dialog>
     <script src="api-config.js?v=2"></script>
-    <script src="members.js?v=16"></script>
+    <script src="member-game-name.js?v=1"></script>
+    <script src="members.js?v=18"></script>
 </body>
 </html>

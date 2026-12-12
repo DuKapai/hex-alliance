@@ -111,3 +111,45 @@ GitHub Pages continues publishing the static website from the branch.
 - Reloading restores the view session until it expires (eight hours), but edit
   access must be unlocked again. The "Đã out quân đoàn" checkbox in the member
   form is stored independently from the original workbook note.
+- On phones, members appear as compact rows; tap a row to expand its details,
+  copy the game name, or edit it. Inactive members use muted gray styling.
+- The "Đã đổi tên theo quân đoàn" checkbox stores `renamed_for_guild` separately
+  from the original game name. Checked members display and copy `HALϟ Name`
+  without duplicating an existing prefix; unchecked members keep the entered
+  name. Search also matches the displayed name. Existing records default to
+  unchecked. Apply the new database migration before running the updated API.
+  When checked, pasting or saving collapses repeated tags (for example,
+  `★HALϟ★HALϟName` becomes `★HALϟName`). Existing decorated tags are reused,
+  not prepended again; the remaining name and its special characters are kept.
+  The shared `member-game-name.js` formatter handles preview, display, copy,
+  and API normalization. No tag is added to the stored base name.
+
+## Community roles and in-game permissions
+
+- `community_role` records the role in the community/box. Only one `owner`
+  (Chủ quân đoàn) may exist across all six HAL branches. Community acting
+  leaders and veterans are not limited by the game's slot counts.
+- `member_game_roles` records a separate permission for each joined HAL:
+  one acting leader (Quyền chủ quân đoàn), three veterans (Kì cựu), or an
+  ordinary member. A member can have only one permission per HAL.
+- The old `role` field is retained as reference data. Migration does not infer
+  either new role from mixed legacy values; editors must confirm them. Blank
+  means unconfirmed, not demoted to ordinary member.
+- These game permissions describe available in-game controls, not a ranking
+  of contribution or preferential treatment. The roster shows both scopes
+  separately and has a collapsible explanation with confirmed slot counts.
+- The internal Instructions tab includes a plain-language example, role
+  responsibilities, and a four-step appointment flow based on the
+  [HAL management notice](https://drive.google.com/file/d/1URmEaPHN7nezEVN6IZgKa-4TtdoCc_Qm/view).
+  It covers branch recruitment and scheduled group activity for veterans,
+  cross-branch support and pinned notices for acting leaders, joining the
+  management chat, helping new appointees, and protecting study/work time.
+- Inactive members still hold their game slots while in the guild. Marking a
+  member as out, explicitly removing a permission, or deleting the record
+  releases its game slots. Leaving does not silently change the box role.
+- SQLite/D1 constraints enforce the global owner and per-HAL limits inside
+  each write transaction. Conflicting saves return HTTP 409 and roll back all
+  changes to that member and their permissions.
+- Apply local migrations `005_guild_name.sql` and `006_role_scopes.sql`, or
+  D1 migrations `0005_guild_name.sql` and `0006_role_scopes.sql`, before starting
+  the updated API. Deploy the API before publishing the updated member page.

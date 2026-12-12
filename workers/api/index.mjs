@@ -1,5 +1,15 @@
 "use strict";
 
+import memberRoles from "../../scripts/member-roles.js";
+import gameNames from "../../member-game-name.js";
+
+const { normalizeGuildGameName } = gameNames;
+
+const {
+    GAME_BRANCHES, COMMUNITY_ROLES, GAME_ROLES, normalizeCommunityRole,
+    normalizeGameRoles, attachGameRoles, gameRoleCapacity, roleWriteError
+} = memberRoles;
+
 const SESSION_SECONDS = 8 * 60 * 60;
 const LOGIN_WINDOW_MS = 15 * 60 * 1000;
 const MAX_LOGIN_ATTEMPTS = 5;
@@ -149,7 +159,7 @@ async function requireSession(request, env, needsEdit = false) {
     return { session };
 }
 
-async function normalizeMember(body) {
+async function normalizeMember(body, previousRenamedForGuild = 0) {
     const fields = ["serial_number", "full_name", "birth_year", "game_name", "home_branch",
         "current_branches", "role", "status", "column_1"];
     const member = {};
@@ -169,6 +179,15 @@ async function normalizeMember(body) {
     }
     member.left_guild = [true, 1, "1"].includes(body.left_guild) ? 1 : 0;
     if (member.left_guild) member.activity_status = "inactive";
+    if (body.renamed_for_guild !== undefined && ![true, false, 0, 1, "0", "1"].includes(body.renamed_for_guild)) {
+        throw new Error("Trạng thái đổi tên theo quân đoàn không hợp lệ.");
+    }
+    member.renamed_for_guild = body.renamed_for_guild === undefined
+        ? null : [true, 1, "1"].includes(body.renamed_for_guild) ? 1 : 0;
+    if ((member.renamed_for_guild ?? previousRenamedForGuild) === 1) {
+        member.game_name = normalizeGuildGameName(member.game_name);
+    }
+    member.community_role = normalizeCommunityRole(body.community_role);
     if (!member.full_name && !member.game_name) {
         throw new Error("Cần nhập họ tên hoặc tên game.");
     }
@@ -264,7 +283,7 @@ async function handleApi(request, env) {
         const auth = await requireSession(request, env);
         if (auth.error) return respond({ error: auth.error }, auth.status);
         const rows = await env.DB.prepare(
-            "SELECT home_branch, current_branches, role, full_name, game_name, activity_status, left_guild FROM members"
+            "SELECT home_branch, current_branches, community_role, full_name, game_name, activity_status, left_guild FROM members"
         ).all();
         const members = rows.results;
         const branchCounts = new Map(Array.from({ length: 6 }, (_, index) => [`HAL ${index + 1}`, 0]));
@@ -308,9 +327,10 @@ async function handleApi(request, env) {
             }
         }
         const roles = await env.DB.prepare(`
-            SELECT role AS label, COUNT(*) AS count FROM members
-            WHERE TRIM(role) != '' GROUP BY role ORDER BY count DESC, role
+            SELECT community_role AS value, COUNT(*) AS count FROM members
+            GROUP BY community_role ORDER BY count DESC, community_role
         `).all();
+        const assignments = await env.DB.prepare("SELECT branch, role FROM member_game_roles").all();
         const homeBranches = await env.DB.prepare(`
             SELECT home_branch AS label, COUNT(*) AS count FROM members
             WHERE TRIM(home_branch) != '' GROUP BY home_branch ORDER BY home_branch
@@ -345,7 +365,15 @@ async function handleApi(request, env) {
                 percentage: placements ? count / placements : 0
             })),
             homeBranches: homeBranches.results,
-            roles: roles.results
+            roles: roles.results.map((entry) => ({
+                label: COMMUNITY_ROLES.find((role) => role.value === entry.value)?.label || "Chưa xác nhận",
+                count: entry.count
+            })),
+            roleCapacity: {
+                ownerCount: members.filter((member) => member.community_role === "owner").length,
+                ownerLimit: 1,
+                branches: gameRoleCapacity(assignments.results)
+            }
         });
     }
 
@@ -357,7 +385,7 @@ async function handleApi(request, env) {
         ).all();
         const references = {};
         for (const row of rows.results) (references[row.category] ||= []).push(row.value);
-        return respond({ references });
+        return respond({ references, roleOptions: { community: COMMUNITY_ROLES, game: GAME_ROLES, branches: GAME_BRANCHES } });
     }
 
     if (method === "GET" && path === "/api/members") {
@@ -369,7 +397,10 @@ async function handleApi(request, env) {
         const where = [];
         const params = [];
         if (query) {
-            where.push("(full_name LIKE ? OR game_name LIKE ? OR current_branches LIKE ?)");
+            where.push(`(full_name LIKE ? OR
+                (CASE WHEN renamed_for_guild = 1 AND game_name != '' AND game_name NOT LIKE '%HALϟ%'
+                    THEN 'HALϟ ' || game_name ELSE game_name END) LIKE ?
+                OR current_branches LIKE ?)`);
             params.push(`%${query}%`, `%${query}%`, `%${query}%`);
         }
         if (branch) {
@@ -377,24 +408,28 @@ async function handleApi(request, env) {
             params.push(branch, `%${branch}%`);
         }
         if (role) {
-            where.push("role = ?");
-            params.push(role);
+            where.push("community_role = ?");
+            params.push(role === "unclassified" ? "" : role);
         }
         const sqlWhere = where.length ? `WHERE ${where.join(" AND ")}` : "";
         const members = await env.DB.prepare(`
-            SELECT id, serial_number, full_name, birth_year, game_name, home_branch,
-                current_branches, role, status, activity_status, left_guild, column_1, source_row
+            SELECT id, serial_number, full_name, birth_year, game_name, renamed_for_guild, home_branch,
+                current_branches, role, community_role, status, activity_status, left_guild, column_1, source_row
             FROM members ${sqlWhere} ORDER BY id
         `).bind(...params).all();
-        return respond({ members: members.results });
+        const assignments = await env.DB.prepare("SELECT member_id, branch, role FROM member_game_roles ORDER BY branch").all();
+        return respond({ members: attachGameRoles(members.results, assignments.results) });
     }
 
     if (method === "POST" && path === "/api/members") {
         const auth = await requireSession(request, env, true);
         if (auth.error) return respond({ error: auth.error }, auth.status);
         let member;
+        let gameRoles;
         try {
-            member = await normalizeMember(await request.json());
+            const body = await request.json();
+            member = await normalizeMember(body);
+            gameRoles = normalizeGameRoles(body.game_roles, member) || [];
         } catch (error) {
             return respond({ error: error.message || "Dữ liệu yêu cầu không hợp lệ." }, 400);
         }
@@ -414,14 +449,18 @@ async function handleApi(request, env) {
         await env.DB.batch([
             env.DB.prepare(`
                 INSERT INTO members (
-                    source_row, serial_number, full_name, birth_year, game_name, home_branch,
-                    current_branches, role, status, activity_status, left_guild, column_1,
+                    source_row, serial_number, full_name, birth_year, game_name, renamed_for_guild, home_branch,
+                    current_branches, role, community_role, status, activity_status, left_guild, column_1,
                     extra_data_json, created_at, updated_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ) VALUES (?, ?, ?, ?, ?, COALESCE(?, 0), ?, ?, ?, COALESCE(?, ''), ?, ?, ?, ?, ?, ?, ?)
             `).bind(sourceRow, member.serial_number, member.full_name, member.birth_year, member.game_name,
-                member.home_branch, member.current_branches, member.role, member.status,
+                member.renamed_for_guild, member.home_branch, member.current_branches, member.role, member.community_role, member.status,
                 member.activity_status, member.left_guild, member.column_1,
                 member.extra_data_json, timestamp, timestamp),
+            ...gameRoles.map(({ branch, role }) => env.DB.prepare(`
+                INSERT INTO member_game_roles (member_id, branch, role)
+                SELECT id, ?, ? FROM members WHERE source_row = ?
+            `).bind(branch, role, sourceRow)),
             env.DB.prepare(`
                 INSERT INTO workbook_sheet_rows (sheet_name, row_number, cells_json)
                 VALUES ('HEX ALLIANCE', ?, ?)
@@ -429,7 +468,7 @@ async function handleApi(request, env) {
         ]);
         const created = await env.DB.prepare("SELECT * FROM members WHERE source_row = ?")
             .bind(sourceRow).first();
-        return respond({ member: created }, 201);
+        return respond({ member: { ...created, game_roles: gameRoles } }, 201);
     }
 
     const memberMatch = path.match(/^\/api\/members\/(\d+)$/);
@@ -447,9 +486,16 @@ async function handleApi(request, env) {
             ]);
             return respond({ ok: true });
         }
+        const existingGameRoles = await env.DB.prepare(
+            "SELECT branch, role FROM member_game_roles WHERE member_id = ? ORDER BY branch"
+        ).bind(id).all();
         let member;
+        let gameRoles;
         try {
-            member = await normalizeMember(await request.json());
+            const body = await request.json();
+            member = await normalizeMember(body, existing.renamed_for_guild);
+            gameRoles = normalizeGameRoles(body.game_roles, member);
+            if (gameRoles === null) gameRoles = normalizeGameRoles(existingGameRoles.results, member);
         } catch (error) {
             return respond({ error: error.message || "Dữ liệu yêu cầu không hợp lệ." }, 400);
         }
@@ -460,19 +506,28 @@ async function handleApi(request, env) {
         await env.DB.batch([
             env.DB.prepare(`
                 UPDATE members SET serial_number = ?, full_name = ?, birth_year = ?, game_name = ?,
+                    renamed_for_guild = COALESCE(?, renamed_for_guild),
                     home_branch = ?, current_branches = ?, role = ?, status = ?, activity_status = ?,
+                    community_role = COALESCE(?, community_role),
                     left_guild = ?, column_1 = ?,
                     extra_data_json = ?, updated_at = ? WHERE id = ?
             `).bind(member.serial_number, member.full_name, member.birth_year, member.game_name,
-                member.home_branch, member.current_branches, member.role, member.status,
-                member.activity_status, member.left_guild, member.column_1,
+                member.renamed_for_guild, member.home_branch, member.current_branches, member.role, member.status,
+                member.activity_status, member.community_role, member.left_guild, member.column_1,
                 member.extra_data_json, member.updated_at, id),
+            env.DB.prepare("DELETE FROM member_game_roles WHERE member_id = ?").bind(id),
+            ...gameRoles.map(({ branch, role }) => env.DB.prepare(
+                "INSERT INTO member_game_roles (member_id, branch, role) VALUES (?, ?, ?)"
+            ).bind(id, branch, role)),
             env.DB.prepare(`
                 UPDATE workbook_sheet_rows SET cells_json = ?
                 WHERE sheet_name = 'HEX ALLIANCE' AND row_number = ?
             `).bind(cells, existing.source_row)
         ]);
-        return respond({ member: await env.DB.prepare("SELECT * FROM members WHERE id = ?").bind(id).first() });
+        return respond({ member: {
+            ...await env.DB.prepare("SELECT * FROM members WHERE id = ?").bind(id).first(),
+            game_roles: gameRoles
+        } });
     }
 
     return respond({ error: "Không tìm thấy API." }, 404);
@@ -489,6 +544,8 @@ export default {
         try {
             return await handleApi(request, env);
         } catch (error) {
+            const roleError = roleWriteError(error);
+            if (roleError) return jsonResponse({ error: roleError }, 409, origin, env);
             console.error("API request failed:", error);
             return jsonResponse({ error: "Đã xảy ra lỗi máy chủ." }, 500, origin, env);
         }

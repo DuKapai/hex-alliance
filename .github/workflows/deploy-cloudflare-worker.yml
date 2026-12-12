@@ -6,6 +6,8 @@ on:
       - main
     paths:
       - "workers/api/**"
+      - "scripts/member-roles.js"
+      - "member-game-name.js"
       - "wrangler.jsonc"
       - ".github/workflows/deploy-cloudflare-worker.yml"
   workflow_dispatch:

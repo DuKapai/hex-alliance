@@ -18,10 +18,13 @@
     const CHECK_ICON = `${SVG_OPEN}<path d="m5 12.5 4.5 4.5L19 7.5"/></svg>`;
     const CHEVRON_ICON = `${SVG_OPEN}<path d="m6 9 6 6 6-6"/></svg>`;
     const supportsPopover = typeof HTMLElement.prototype.showPopover === "function";
+    const { normalizeGuildGameName, displayGameName } = window.HALGameNames;
     let canEdit = false;
     let editToken = null;
     let editingMember = null;
     let references = {};
+    let roleOptions = { community: [], game: [], branches: [] };
+    let roleCapacity;
     let debounceTimer;
     let toastTimer;
     let lastTouchEnd = 0;
@@ -123,7 +126,8 @@
         await request("/api/session");
         loginGate.hidden = true;
         workspace.hidden = false;
-        await Promise.all([loadDashboard(), loadReferences(), loadMembers()]);
+        await loadReferences();
+        await Promise.all([loadDashboard(), loadMembers()]);
         setEditMode(false);
     }
 
@@ -141,6 +145,8 @@
         renderBarChart("branchStats", stats.branches);
         renderBarChart("roleStats", stats.roles);
         renderActivityChart(stats);
+        roleCapacity = stats.roleCapacity;
+        renderRoleCapacity();
     }
 
     function kpi(label, value) {
@@ -157,18 +163,135 @@
     async function loadReferences() {
         const response = await request("/api/references");
         references = response.references;
-        for (const [selectId, category, firstOption] of [
-            ["branchFilter", "branch", "Tất cả chi nhánh"],
-            ["roleFilter", "role", "Tất cả chức vụ"]
-        ]) {
-            const select = document.getElementById(selectId);
-            select.replaceChildren(new Option(firstOption, ""));
-            (references[category] || []).forEach((value) => select.add(new Option(value, value)));
+        if (!response.roleOptions) {
+            throw new Error("Backend chưa cập nhật phân quyền theo nhánh. Cần chạy migration và deploy API mới.");
         }
+        roleOptions = response.roleOptions;
+        const branchFilter = document.getElementById("branchFilter");
+        branchFilter.replaceChildren(new Option("Tất cả chi nhánh", ""));
+        (references.branch || []).forEach((value) => branchFilter.add(new Option(value, value)));
+        fillRoleSelect(document.getElementById("roleFilter"), roleOptions.community, "Tất cả vai trò box");
+        document.getElementById("roleFilter").add(new Option("Chưa xác nhận vai trò box", "unclassified"));
         fillSelect(document.querySelector('[name="home_branch"]'), references.branch || []);
-        fillSelect(document.querySelector('[name="role"]'), references.role || []);
+        fillRoleSelect(document.querySelector('[name="community_role"]'), roleOptions.community);
         renderCurrentBranchChoices(references.current_branch || references.branch || []);
+        createGameRoleFields();
         updateFilterState();
+    }
+
+    function fillRoleSelect(select, options, placeholder = "Chưa xác nhận") {
+        select.replaceChildren(new Option(placeholder, ""));
+        options.forEach((option) => select.add(new Option(
+            option.value === "owner" ? `${option.label} — toàn bộ 6 HAL` : option.label, option.value
+        )));
+    }
+
+    function roleLabel(options, value) {
+        if (!value) return "Chưa xác nhận";
+        const role = options.find((option) => option.value === value);
+        if (!role) throw new Error("Vai trò không hợp lệ. Vui lòng tải lại dữ liệu.");
+        return role.label;
+    }
+
+    function renderCommunityRole(container, member) {
+        const stack = document.createElement("span");
+        stack.className = "member-role-stack";
+        container.append(stack);
+        const text = document.createElement("span");
+        text.textContent = roleLabel(roleOptions.community, member.community_role);
+        stack.append(text);
+        if (member.community_role === "owner" || (!member.community_role && member.role)) {
+            const note = document.createElement("small");
+            note.className = "member-role-legacy";
+            note.textContent = member.community_role === "owner"
+                ? "Quản lý toàn bộ 6 nhánh"
+                : `Chức vụ cũ: ${member.role} · chưa phân loại`;
+            stack.append(note);
+        }
+    }
+
+    function renderGameRoles(container, member) {
+        const stack = document.createElement("span");
+        stack.className = "member-role-stack";
+        container.append(stack);
+        if (isOutOfGuild(member)) {
+            stack.textContent = "Không áp dụng";
+            return;
+        }
+        const assignments = member.game_roles || [];
+        if (!assignments.length) {
+            stack.textContent = "Chưa xác nhận quyền game";
+            return;
+        }
+        assignments.forEach((assignment) => {
+            const line = document.createElement("span");
+            line.className = "member-game-role-line";
+            renderBranchCell(line, assignment.branch);
+            const label = document.createElement("span");
+            label.textContent = roleLabel(roleOptions.game, assignment.role);
+            line.append(label);
+            stack.append(line);
+        });
+    }
+
+    function renderRoleCapacity() {
+        if (!roleCapacity) throw new Error("Không nhận được số suất quyền game từ API.");
+        document.getElementById("communityOwnerCount").textContent =
+            `Chủ quân đoàn đã xác nhận: ${roleCapacity.ownerCount}/${roleCapacity.ownerLimit} · quản lý toàn bộ 6 HAL`;
+        document.getElementById("gameRoleCapacity").replaceChildren(...roleCapacity.branches.map((branch) => {
+            const row = document.createElement("div");
+            row.className = "game-role-capacity-row";
+            const label = document.createElement("strong");
+            label.textContent = branch.label;
+            row.append(label);
+            branch.roles.forEach((role) => {
+                const count = document.createElement("span");
+                count.textContent = `${role.label}: ${role.count}/${role.limit}`;
+                row.append(count);
+            });
+            return row;
+        }));
+        updateGameRoleFields();
+    }
+
+    function createGameRoleFields() {
+        const container = document.getElementById("memberGameRoles");
+        if (container.childElementCount) return;
+        roleOptions.branches.forEach((branch) => {
+            const label = document.createElement("label");
+            label.className = "member-game-role-field";
+            const select = document.createElement("select");
+            select.dataset.gameBranch = branch;
+            fillRoleSelect(select, roleOptions.game);
+            const hint = document.createElement("small");
+            label.append(document.createTextNode(branch), select, hint);
+            container.append(label);
+            enhanceSelect(select);
+        });
+        updateGameRoleFields();
+    }
+
+    function updateGameRoleFields() {
+        const form = document.getElementById("memberForm");
+        const out = form.elements.namedItem("left_guild").checked;
+        const choices = [...form.querySelectorAll('[name="current_branches"]:checked')];
+        const branches = choices.some((choice) => choice.closest(".branch-choice-all"))
+            ? roleOptions.branches
+            : choices.flatMap((choice) => extractBranchNumbers(choice.value).map((branch) => `HAL ${branch}`));
+        form.querySelectorAll("[data-game-branch]").forEach((select) => {
+            const visible = !out && branches.includes(select.dataset.gameBranch);
+            select.closest("label").hidden = !visible;
+            select.disabled = !visible;
+            if (!visible) select.value = "";
+            const capacity = roleCapacity?.branches.find((branch) => branch.label === select.dataset.gameBranch);
+            select.closest("label").querySelector("small").textContent = capacity
+                ? capacity.roles.map((role) => `${role.label}: ${role.count}/${role.limit}`).join(" · ")
+                : "";
+        });
+        document.getElementById("memberGameRoleHint").textContent = out
+            ? "Đã out: quyền game sẽ được bỏ khi lưu. Vai trò trong box được quản lý riêng."
+            : !branches.length ? "Chọn các quân đoàn đang tham gia ở phía trên để ghi nhận quyền game."
+                : "Mỗi HAL: 1 Quyền chủ và 3 Kì cựu. Inactive vẫn giữ suất; chỉ bỏ quyền hoặc out mới nhả suất. Chưa xác nhận không có nghĩa là Thành viên.";
     }
 
     function fillSelect(select, values) {
@@ -319,6 +442,10 @@
         return Number(member.left_guild) === 1;
     }
 
+    function isInactiveMember(member) {
+        return member.activity_status === "inactive" || isOutOfGuild(member);
+    }
+
     function renderBranchCell(cell, value) {
         const branches = extractBranchNumbers(value);
         if (!branches.length) {
@@ -362,8 +489,9 @@
         const row = document.createElement("tr");
         const homeBranch = extractBranchNumbers(member.home_branch)[0];
         if (homeBranch) row.classList.add(`branch-row-${homeBranch}`);
+        row.classList.toggle("is-inactive", isInactiveMember(member));
         const fields = ["serial_number", "full_name", "birth_year", "game_name",
-            "home_branch", "current_branches", "role", "activity_status", "status"];
+            "home_branch", "current_branches", "community_role", "game_roles", "activity_status", "status"];
         fields.forEach((field) => {
             const cell = document.createElement("td");
             if (field === "serial_number") {
@@ -372,8 +500,12 @@
                 renderBranchCell(cell, member[field]);
             } else if (field === "activity_status") {
                 cell.append(activityBadge(member));
+            } else if (field === "community_role" || field === "game_roles") {
+                cell.className = "member-role-cell";
+                if (field === "community_role") renderCommunityRole(cell, member);
+                else renderGameRoles(cell, member);
             } else if (field === "game_name" && member.game_name) {
-                cell.append(gameNameWithCopy(member.game_name));
+                cell.append(gameNameWithCopy(member));
             } else {
                 cell.textContent = member[field] || "";
             }
@@ -388,7 +520,7 @@
     }
 
     function activityBadge(member) {
-        const inactive = member.activity_status === "inactive" || isOutOfGuild(member);
+        const inactive = isInactiveMember(member);
         const badge = document.createElement("span");
         badge.className = `activity-badge ${inactive ? "inactive" : "active"}`;
         badge.textContent = inactive ? "Inactive" : "Active";
@@ -396,7 +528,10 @@
     }
 
     // Game names often contain symbols that are hard to type, so every name gets a one-tap copy button.
-    function gameNameWithCopy(gameName) {
+    function gameNameWithCopy(member) {
+        const gameName = displayGameName(member);
+        const group = document.createElement("span");
+        group.className = "member-game-name";
         const wrap = document.createElement("span");
         wrap.className = "game-name";
         const text = document.createElement("span");
@@ -426,7 +561,14 @@
             if (mobileQuery.matches) showMessage(workspaceMessage, `Đã sao chép: ${gameName}`, "success");
         });
         wrap.append(text, button);
-        return wrap;
+        group.append(wrap);
+        if (Number(member.renamed_for_guild) === 1) {
+            const note = document.createElement("small");
+            note.className = "game-name-note";
+            note.textContent = "Đã đổi tên theo quân đoàn";
+            group.append(note);
+        }
+        return group;
     }
 
     async function copyText(text) {
@@ -471,28 +613,33 @@
         card.className = "member-card";
         const homeBranch = extractBranchNumbers(member.home_branch)[0];
         if (homeBranch) card.classList.add(`branch-row-${homeBranch}`);
-        if (member.activity_status === "inactive" || isOutOfGuild(member)) card.classList.add("is-inactive");
+        card.classList.toggle("is-inactive", isInactiveMember(member));
 
-        const head = document.createElement("div");
+        const details = document.createElement("details");
+        details.className = "member-card-details";
+        details.setAttribute("name", "member-details");
+        const head = document.createElement("summary");
         head.className = "member-card-head";
         const index = document.createElement("span");
         index.className = "member-card-index";
         index.textContent = String(displayIndex + 1);
-        const title = document.createElement("div");
+        const title = document.createElement("span");
         title.className = "member-card-title";
         const name = document.createElement("strong");
         name.textContent = member.full_name || "Chưa có họ tên";
-        let gameName;
-        if (member.game_name) {
-            gameName = gameNameWithCopy(member.game_name);
-        } else {
-            gameName = document.createElement("span");
-            gameName.className = "game-name is-missing";
-            gameName.textContent = "Chưa có tên game";
-        }
+        const gameName = document.createElement("span");
+        gameName.className = "member-card-game-name";
+        gameName.textContent = displayGameName(member) || "Chưa có tên game";
+        gameName.classList.toggle("is-missing", !member.game_name);
         title.append(name, gameName);
-        head.append(index, title, activityBadge(member));
+        const chevron = document.createElement("span");
+        chevron.className = "member-card-chevron";
+        chevron.setAttribute("aria-hidden", "true");
+        chevron.innerHTML = CHEVRON_ICON;
+        head.append(index, title, activityBadge(member), chevron);
 
+        const content = document.createElement("div");
+        content.className = "member-card-content";
         const meta = document.createElement("dl");
         meta.className = "member-card-meta";
         const addMeta = (label, render, wide = false) => {
@@ -505,14 +652,22 @@
             item.append(term, detail);
             meta.append(item);
         };
+        addMeta("Họ tên", (detail) => { detail.textContent = member.full_name || "Chưa có họ tên"; }, true);
+        addMeta("Tên game", (detail) => {
+            if (member.game_name) detail.append(gameNameWithCopy(member));
+            else detail.textContent = "Chưa có tên game";
+        }, true);
         addMeta("Trực thuộc", (detail) => renderBranchCell(detail, member.home_branch || "—"));
         addMeta("Đang ở", (detail) => renderBranchCell(detail, member.current_branches || "—"));
-        addMeta("Chức vụ", (detail) => { detail.textContent = member.role || "—"; });
+        addMeta("Vai trò cộng đồng/box", (detail) => renderCommunityRole(detail, member), true);
+        addMeta("Quyền trong game", (detail) => renderGameRoles(detail, member), true);
         addMeta("Năm sinh", (detail) => { detail.textContent = member.birth_year || "—"; });
         if (member.status) addMeta("Ghi chú", (detail) => { detail.textContent = member.status; }, true);
 
-        card.append(head, meta);
-        if (canEdit) card.append(memberActions(member, "member-card-actions"));
+        content.append(meta);
+        if (canEdit) content.append(memberActions(member, "member-card-actions"));
+        details.append(head, content);
+        card.append(details);
         return card;
     }
 
@@ -529,17 +684,28 @@
         document.getElementById("memberId").value = member ? member.id : "";
         // "Cột 1" is no longer shown, but its old value is kept so saving does not erase it.
         document.getElementById("memberColumn1").value = "";
+        document.getElementById("memberLegacyRoleValue").value = member ? member.role || "" : "";
+        const legacyRole = document.getElementById("memberLegacyRole");
+        legacyRole.hidden = !member || !member.role;
+        legacyRole.textContent = member && member.role
+            ? `Chức vụ cũ (tham khảo): ${member.role}. Hãy xác nhận vai trò box và quyền game riêng; hệ thống không tự phân loại.`
+            : "";
         document.getElementById("memberDialogTitle").textContent = member ? "Cập nhật thành viên" : "Thêm thành viên";
         if (member) {
             for (const [key, value] of Object.entries(member)) {
-                if (key === "current_branches" || key === "left_guild") continue;
+                if (["current_branches", "left_guild", "renamed_for_guild", "game_roles"].includes(key)) continue;
                 if (form.elements.namedItem(key)) form.elements.namedItem(key).value = value || "";
             }
         }
         form.elements.namedItem("left_guild").checked = Boolean(member && Number(member.left_guild));
-        syncOutStatus();
+        form.elements.namedItem("renamed_for_guild").checked = Boolean(member && Number(member.renamed_for_guild));
+        syncGameNamePreview();
         document.getElementById("gameNameHint").hidden = true;
         setCurrentBranchChoices(member ? member.current_branches : "");
+        form.querySelectorAll("[data-game-branch]").forEach((select) => {
+            select.value = member?.game_roles?.find((role) => role.branch === select.dataset.gameBranch)?.role || "";
+        });
+        syncOutStatus();
         memberDialog.showModal();
     }
 
@@ -551,6 +717,23 @@
         status.querySelector('option[value="active"]').disabled = out;
         if (out) status.value = "inactive";
         status.closest("label").classList.toggle("is-locked", out);
+        updateGameRoleFields();
+    }
+
+    function syncGameNamePreview() {
+        const name = displayGameName({
+            game_name: document.getElementById("memberGameName").value.trim(),
+            renamed_for_guild: document.getElementById("renamedForGuild").checked
+        });
+        document.getElementById("gameNamePreview").textContent = `Tên hiển thị: ${name || "Chưa có tên game"}`;
+    }
+
+    function normalizeGameNameInput() {
+        const input = document.getElementById("memberGameName");
+        if (document.getElementById("renamedForGuild").checked) {
+            const name = normalizeGuildGameName(input.value);
+            if (input.value !== name) input.value = name;
+        }
     }
 
     document.querySelectorAll("[data-password-toggle]").forEach((button) => {
@@ -640,6 +823,10 @@
     });
 
     document.getElementById("leftGuild").addEventListener("change", syncOutStatus);
+    document.getElementById("renamedForGuild").addEventListener("change", () => {
+        normalizeGameNameInput();
+        syncGameNamePreview();
+    });
 
     document.getElementById("pasteGameNameButton").addEventListener("click", async () => {
         const input = document.getElementById("memberGameName");
@@ -666,6 +853,7 @@
             return;
         }
         input.value = text;
+        normalizeGameNameInput();
         input.dispatchEvent(new Event("input", { bubbles: true }));
         showHint("Đã dán tên game.", "success");
         clearTimeout(button.pastedTimer);
@@ -677,6 +865,8 @@
     });
 
     document.getElementById("memberGameName").addEventListener("input", (event) => {
+        if (event.inputType === "insertFromPaste") normalizeGameNameInput();
+        syncGameNamePreview();
         if (event.isTrusted) document.getElementById("gameNameHint").hidden = true;
     });
 
@@ -686,11 +876,16 @@
         const form = event.currentTarget;
         const message = document.getElementById("memberFormMessage");
         message.hidden = true;
+        normalizeGameNameInput();
         const values = Object.fromEntries(new FormData(form).entries());
         values.current_branches = [...form.querySelectorAll('input[name="current_branches"]:checked')]
             .map((checkbox) => checkbox.value)
             .join(", ");
         values.left_guild = form.elements.namedItem("left_guild").checked;
+        values.renamed_for_guild = form.elements.namedItem("renamed_for_guild").checked;
+        values.game_roles = [...form.querySelectorAll("[data-game-branch]")]
+            .filter((select) => !select.disabled && select.value)
+            .map((select) => ({ branch: select.dataset.gameBranch, role: select.value }));
         if (values.left_guild) values.activity_status = "inactive";
         const id = document.getElementById("memberId").value;
         try {
@@ -826,6 +1021,7 @@
         } else if (changed.checked) {
             allBranches.forEach((checkbox) => { checkbox.checked = false; });
         }
+        updateGameRoleFields();
     });
     document.querySelector("[data-refresh]").addEventListener("click", () =>
         refreshData().catch((error) => showMessage(workspaceMessage, error.message)));
@@ -852,7 +1048,8 @@
         if (result.token) sessionStorage.setItem(SESSION_KEY, result.token);
         loginGate.hidden = true;
         workspace.hidden = false;
-        await Promise.all([loadDashboard(), loadReferences(), loadMembers()]);
+        await loadReferences();
+        await Promise.all([loadDashboard(), loadMembers()]);
         setEditMode(false);
     }
 
@@ -933,6 +1130,7 @@
         };
 
         function updateTrigger() {
+            trigger.disabled = select.disabled;
             const option = select.options[select.selectedIndex];
             valueText.textContent = option ? option.text : "";
             paintDot(dot, option);

@@ -6,6 +6,11 @@ const path = require("node:path");
 const Database = require("better-sqlite3");
 const dotenv = require("dotenv");
 const express = require("express");
+const { normalizeGuildGameName } = require("./member-game-name");
+const {
+    GAME_BRANCHES, COMMUNITY_ROLES, GAME_ROLES, normalizeCommunityRole,
+    normalizeGameRoles, attachGameRoles, gameRoleCapacity, roleWriteError
+} = require("./scripts/member-roles");
 
 dotenv.config();
 
@@ -77,21 +82,36 @@ function createApp(options = {}) {
     const attempts = new Map();
     const now = () => Date.now();
     const lookupMember = db.prepare("SELECT * FROM members WHERE id = ?");
+    const lookupGameRoles = db.prepare("SELECT branch, role FROM member_game_roles WHERE member_id = ? ORDER BY branch");
+    const allGameRoles = db.prepare("SELECT member_id, branch, role FROM member_game_roles ORDER BY branch");
+    const insertGameRole = db.prepare("INSERT INTO member_game_roles (member_id, branch, role) VALUES (?, ?, ?)");
+    const deleteGameRoles = db.prepare("DELETE FROM member_game_roles WHERE member_id = ?");
     const insertMember = db.prepare(`
         INSERT INTO members (
-            serial_number, full_name, birth_year, game_name, home_branch,
-            current_branches, role, status, activity_status, left_guild, column_1, extra_data_json, created_at, updated_at
-        ) VALUES (@serial_number, @full_name, @birth_year, @game_name, @home_branch,
-            @current_branches, @role, @status, @activity_status, @left_guild, @column_1, @extra_data_json, @created_at, @updated_at)
+            serial_number, full_name, birth_year, game_name, renamed_for_guild, home_branch,
+            current_branches, role, community_role, status, activity_status, left_guild, column_1, extra_data_json, created_at, updated_at
+        ) VALUES (@serial_number, @full_name, @birth_year, @game_name, COALESCE(@renamed_for_guild, 0), @home_branch,
+            @current_branches, @role, COALESCE(@community_role, ''), @status, @activity_status, @left_guild, @column_1, @extra_data_json, @created_at, @updated_at)
     `);
     const updateMember = db.prepare(`
         UPDATE members SET serial_number = @serial_number, full_name = @full_name,
-            birth_year = @birth_year, game_name = @game_name, home_branch = @home_branch,
+            birth_year = @birth_year, game_name = @game_name,
+            renamed_for_guild = COALESCE(@renamed_for_guild, renamed_for_guild), home_branch = @home_branch,
             current_branches = @current_branches, role = @role, status = @status,
+            community_role = COALESCE(@community_role, community_role),
             activity_status = @activity_status, left_guild = @left_guild,
             column_1 = @column_1, extra_data_json = @extra_data_json, updated_at = @updated_at
         WHERE id = @id
     `);
+
+    function writeGameRoles(id, assignments) {
+        deleteGameRoles.run(id);
+        for (const { branch, role } of assignments) insertGameRole.run(id, branch, role);
+    }
+
+    function memberWithRoles(id) {
+        return { ...lookupMember.get(id), game_roles: lookupGameRoles.all(id) };
+    }
 
     function currentSession(req) {
         return readSession(parseCookies(req.headers.cookie)[COOKIE_NAME], secret);
@@ -151,7 +171,7 @@ function createApp(options = {}) {
         attempts.delete(`${type}:${req.ip}`);
     }
 
-    function normalizeMember(body) {
+    function normalizeMember(body, previousRenamedForGuild = 0) {
         const fields = ["serial_number", "full_name", "birth_year", "game_name", "home_branch",
             "current_branches", "role", "status", "column_1"];
         const member = {};
@@ -171,6 +191,15 @@ function createApp(options = {}) {
         }
         member.left_guild = [true, 1, "1"].includes(body.left_guild) ? 1 : 0;
         if (member.left_guild) member.activity_status = "inactive";
+        if (body.renamed_for_guild !== undefined && ![true, false, 0, 1, "0", "1"].includes(body.renamed_for_guild)) {
+            throw new Error("Trạng thái đổi tên theo quân đoàn không hợp lệ.");
+        }
+        member.renamed_for_guild = body.renamed_for_guild === undefined
+            ? null : [true, 1, "1"].includes(body.renamed_for_guild) ? 1 : 0;
+        if ((member.renamed_for_guild ?? previousRenamedForGuild) === 1) {
+            member.game_name = normalizeGuildGameName(member.game_name);
+        }
+        member.community_role = normalizeCommunityRole(body.community_role);
         member.extra_data_json = "{}";
         member.updated_at = new Date().toISOString();
         return member;
@@ -243,7 +272,7 @@ function createApp(options = {}) {
     });
 
     app.get("/api/dashboard", requireView, (req, res) => {
-        const members = db.prepare("SELECT home_branch, current_branches, role, full_name, game_name, activity_status, left_guild FROM members").all();
+        const members = db.prepare("SELECT home_branch, current_branches, community_role, full_name, game_name, activity_status, left_guild FROM members").all();
         const branchCounts = new Map();
         const activeBranchCounts = new Map();
         const branchCapacity = 55;
@@ -287,9 +316,12 @@ function createApp(options = {}) {
             }
         }
         const roles = db.prepare(`
-            SELECT role AS label, COUNT(*) AS count FROM members
-            WHERE TRIM(role) != '' GROUP BY role ORDER BY count DESC, role
-        `).all();
+            SELECT community_role AS value, COUNT(*) AS count FROM members
+            GROUP BY community_role ORDER BY count DESC, community_role
+        `).all().map((entry) => ({
+            label: COMMUNITY_ROLES.find((role) => role.value === entry.value)?.label || "Chưa xác nhận",
+            count: entry.count
+        }));
         const homeBranches = db.prepare(`
             SELECT home_branch AS label, COUNT(*) AS count FROM members
             WHERE TRIM(home_branch) != '' GROUP BY home_branch ORDER BY home_branch
@@ -324,7 +356,12 @@ function createApp(options = {}) {
                 percentage: placements ? count / placements : 0
             })),
             homeBranches,
-            roles
+            roles,
+            roleCapacity: {
+                ownerCount: members.filter((member) => member.community_role === "owner").length,
+                ownerLimit: 1,
+                branches: gameRoleCapacity(allGameRoles.all())
+            }
         });
     });
 
@@ -334,7 +371,7 @@ function createApp(options = {}) {
         ).all();
         const references = {};
         for (const row of rows) (references[row.category] ||= []).push(row.value);
-        res.json({ references });
+        res.json({ references, roleOptions: { community: COMMUNITY_ROLES, game: GAME_ROLES, branches: GAME_BRANCHES } });
     });
 
     app.get("/api/members", requireView, (req, res) => {
@@ -344,7 +381,10 @@ function createApp(options = {}) {
         const where = [];
         const params = [];
         if (query) {
-            where.push("(full_name LIKE ? OR game_name LIKE ? OR current_branches LIKE ?)");
+            where.push(`(full_name LIKE ? OR
+                (CASE WHEN renamed_for_guild = 1 AND game_name != '' AND game_name NOT LIKE '%HALϟ%'
+                    THEN 'HALϟ ' || game_name ELSE game_name END) LIKE ?
+                OR current_branches LIKE ?)`);
             params.push(`%${query}%`, `%${query}%`, `%${query}%`);
         }
         if (branch) {
@@ -352,22 +392,24 @@ function createApp(options = {}) {
             params.push(branch, `%${branch}%`);
         }
         if (role) {
-            where.push("role = ?");
-            params.push(role);
+            where.push("community_role = ?");
+            params.push(role === "unclassified" ? "" : role);
         }
         const sqlWhere = where.length ? `WHERE ${where.join(" AND ")}` : "";
         const members = db.prepare(`
-            SELECT id, serial_number, full_name, birth_year, game_name, home_branch,
-                current_branches, role, status, activity_status, left_guild, column_1, source_row
+            SELECT id, serial_number, full_name, birth_year, game_name, renamed_for_guild, home_branch,
+                current_branches, role, community_role, status, activity_status, left_guild, column_1, source_row
             FROM members ${sqlWhere} ORDER BY id
         `).all(...params);
-        res.json({ members });
+        res.json({ members: attachGameRoles(members, allGameRoles.all()) });
     });
 
     app.post("/api/members", requireEdit, (req, res) => {
         let member;
+        let gameRoles;
         try {
             member = normalizeMember(req.body || {});
+            gameRoles = normalizeGameRoles(req.body && req.body.game_roles, member) || [];
         } catch (error) {
             return res.status(400).json({ error: error.message });
         }
@@ -381,6 +423,7 @@ function createApp(options = {}) {
         const saved = db.transaction(() => {
             const result = insertMember.run(member);
             const record = lookupMember.get(result.lastInsertRowid);
+            writeGameRoles(record.id, gameRoles);
             const sourceRow = db.prepare("SELECT COALESCE(MAX(source_row), 1) AS row_number FROM members").get().row_number + 1;
             db.prepare(`
                 INSERT INTO workbook_sheet_rows (sheet_name, row_number, cells_json)
@@ -391,15 +434,21 @@ function createApp(options = {}) {
                 record.home_branch, record.current_branches, record.role, record.status, record.column_1
             ]));
             db.prepare("UPDATE members SET source_row = ? WHERE id = ?").run(sourceRow, record.id);
-            return lookupMember.get(record.id);
+            return memberWithRoles(record.id);
         })();
         res.status(201).json({ member: saved });
     });
 
     app.put("/api/members/:id", requireEdit, (req, res) => {
+        const existing = lookupMember.get(Number(req.params.id));
+        if (!existing) return res.status(404).json({ error: "Không tìm thấy thành viên." });
+        const existingGameRoles = lookupGameRoles.all(existing.id);
         let member;
+        let gameRoles;
         try {
-            member = normalizeMember(req.body || {});
+            member = normalizeMember(req.body || {}, existing.renamed_for_guild);
+            gameRoles = normalizeGameRoles(req.body && req.body.game_roles, member);
+            if (gameRoles === null) gameRoles = normalizeGameRoles(existingGameRoles, member);
         } catch (error) {
             return res.status(400).json({ error: error.message });
         }
@@ -410,6 +459,7 @@ function createApp(options = {}) {
             const result = updateMember.run({ ...member, id: Number(req.params.id) });
             if (!result.changes) return null;
             const record = lookupMember.get(Number(req.params.id));
+            writeGameRoles(record.id, gameRoles);
             if (record.source_row) {
                 db.prepare(`
                     UPDATE workbook_sheet_rows SET cells_json = ?
@@ -419,7 +469,7 @@ function createApp(options = {}) {
                     record.home_branch, record.current_branches, record.role, record.status, record.column_1
                 ]), record.source_row);
             }
-            return record;
+            return memberWithRoles(record.id);
         })();
         if (!saved) return res.status(404).json({ error: "Không tìm thấy thành viên." });
         res.json({ member: saved });
@@ -440,7 +490,7 @@ function createApp(options = {}) {
         res.json({ ok: true });
     });
 
-    app.get(["/hex-alliance.css", "/hex-alliance.js", "/copy-id.js", "/members.css", "/members.js", "/timer.html"],
+    app.get(["/hex-alliance.css", "/hex-alliance.js", "/copy-id.js", "/members.css", "/members.js", "/member-game-name.js", "/timer.html"],
         (req, res) => res.sendFile(path.join(ROOT, req.path.slice(1))));
     // The committed api-config.js points at the Cloudflare Worker; the local server answers its own API.
     app.get("/api-config.js", (req, res) => res.type("application/javascript").send('"use strict";\n\nwindow.HAL_API_BASE = "";\n'));
@@ -448,8 +498,10 @@ function createApp(options = {}) {
     app.use("/audio", express.static(path.join(ROOT, "audio"), { index: false }));
     app.use("/api", (req, res) => res.status(404).json({ error: "Không tìm thấy API." }));
     app.use((error, req, res, next) => {
-        console.error(error);
         if (res.headersSent) return next(error);
+        const roleError = roleWriteError(error);
+        if (roleError) return res.status(409).json({ error: roleError });
+        console.error(error);
         res.status(500).json({ error: "Đã xảy ra lỗi máy chủ." });
     });
 

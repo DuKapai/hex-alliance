@@ -58,6 +58,7 @@ function hashPassword(password, pepper) {
 test("Cloudflare API protects member data and requires edit password for writes", async () => {
     const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "hal-worker-test-"));
     const db = new Database(path.join(tempDir, "worker.sqlite"));
+    db.pragma("foreign_keys = ON");
     const migration = fs.readFileSync(
         path.join(__dirname, "..", "workers", "api", "migrations", "0001_initial.sql"),
         "utf8"
@@ -89,6 +90,16 @@ test("Cloudflare API protects member data and requires edit password for writes"
     ));
     assert.equal(db.prepare("SELECT activity_status FROM members WHERE full_name = ?")
         .get("Migration Status Test").activity_status, "inactive");
+    db.exec(fs.readFileSync(
+        path.join(__dirname, "..", "workers", "api", "migrations", "0005_guild_name.sql"),
+        "utf8"
+    ));
+    assert.equal(db.prepare("SELECT renamed_for_guild FROM members WHERE full_name = ?")
+        .get("Migration Status Test").renamed_for_guild, 0);
+    db.exec(fs.readFileSync(
+        path.join(__dirname, "..", "workers", "api", "migrations", "0006_role_scopes.sql"),
+        "utf8"
+    ));
     db.prepare("DELETE FROM members WHERE full_name = ?").run("Migration Status Test");
     db.prepare("INSERT INTO workbook_sheets (name, position, imported_at) VALUES (?, ?, ?)")
         .run("HEX ALLIANCE", 0, new Date().toISOString());
@@ -181,16 +192,46 @@ test("Cloudflare API protects member data and requires edit password for writes"
             body: JSON.stringify({ full_name: "Denied after reload" })
         });
         assert.equal(downgradedWrite.status, 403);
+        const invalidRename = await call("/api/members", {
+            method: "POST",
+            headers: editHeaders,
+            body: JSON.stringify({ full_name: "Invalid rename flag", renamed_for_guild: "yes" })
+        });
+        assert.equal(invalidRename.status, 400);
+        assert.match((await invalidRename.json()).error, /đổi tên/);
         const created = await call("/api/members", {
             method: "POST",
             headers: editHeaders,
-            body: JSON.stringify({ full_name: "New Member", game_name: "new-game", left_guild: true })
+            body: JSON.stringify({ full_name: "New Member", game_name: "new-game", left_guild: true, renamed_for_guild: true })
         });
         assert.equal(created.status, 201);
         const { member } = await created.json();
         assert.equal(member.serial_number, "2");
         assert.equal(member.activity_status, "inactive");
         assert.equal(member.left_guild, 1);
+        assert.equal(member.renamed_for_guild, 1);
+        assert.equal(member.game_name, "new-game");
+        const taggedSearch = await call(`/api/members?q=${encodeURIComponent("HALϟ new-game")}`, { headers: editHeaders });
+        const taggedMembers = (await taggedSearch.json()).members;
+        assert.deepEqual(taggedMembers.map((record) => record.id), [member.id]);
+        assert.equal(taggedMembers[0].renamed_for_guild, 1);
+        for (const [flag, input, expected] of [
+            [true, "★HALϟ★HALϟDũng☆", "★HALϟDũng☆"],
+            [undefined, "★halϟ★HALϟDũng☆", "★HALϟDũng☆"],
+            [false, "★HALϟ★HALϟDũng☆", "★HALϟ★HALϟDũng☆"],
+            [true, "new-game", "new-game"]
+        ]) {
+            const renamed = await call(`/api/members/${member.id}`, {
+                method: "PUT", headers: editHeaders,
+                body: JSON.stringify({
+                    full_name: "New Member", game_name: input, left_guild: true, renamed_for_guild: flag
+                })
+            });
+            assert.equal(renamed.status, 200);
+            assert.equal((await renamed.json()).member.game_name, expected);
+            const search = await call(`/api/members?q=${encodeURIComponent(expected)}`, { headers: editHeaders });
+            assert.deepEqual((await search.json()).members.map((record) => record.id), [member.id]);
+        }
         const capacityWithOutMember = await call("/api/dashboard", { headers: editHeaders });
         const statsWithOutMember = await capacityWithOutMember.json();
         assert.equal(statsWithOutMember.capacity.active, 1);
@@ -201,7 +242,9 @@ test("Cloudflare API protects member data and requires edit password for writes"
             headers: editHeaders,
             body: JSON.stringify({ full_name: "New Member", activity_status: "active", left_guild: true })
         });
-        assert.equal((await outButActive.json()).member.activity_status, "inactive");
+        const outMember = (await outButActive.json()).member;
+        assert.equal(outMember.activity_status, "inactive");
+        assert.equal(outMember.renamed_for_guild, 1);
 
         const updated = await call(`/api/members/${member.id}`, {
             method: "PUT",
@@ -210,7 +253,11 @@ test("Cloudflare API protects member data and requires edit password for writes"
                 full_name: "Updated Member",
                 game_name: "new-game",
                 activity_status: "inactive",
-                left_guild: false
+                left_guild: false,
+                renamed_for_guild: false,
+                community_role: "owner",
+                current_branches: "HAL 1",
+                game_roles: [{ branch: "HAL 1", role: "acting_leader" }]
             })
         });
         assert.equal(updated.status, 200);
@@ -218,8 +265,54 @@ test("Cloudflare API protects member data and requires edit password for writes"
         assert.equal(updatedMember.full_name, "Updated Member");
         assert.equal(updatedMember.activity_status, "inactive");
         assert.equal(updatedMember.left_guild, 0);
+        assert.equal(updatedMember.renamed_for_guild, 0);
+        assert.equal(updatedMember.game_name, "new-game");
+        assert.equal(updatedMember.community_role, "owner");
+        assert.deepEqual(updatedMember.game_roles, [{ branch: "HAL 1", role: "acting_leader" }]);
+        for (const [body, message] of [
+            [{ community_role: "owner" }, /1 Chủ quân đoàn/],
+            [{ community_role: "veteran", current_branches: "HAL 1", game_roles: [{ branch: "HAL 1", role: "acting_leader" }] }, /1 Quyền chủ quân đoàn/]
+        ]) {
+            const conflict = await call("/api/members", {
+                method: "POST", headers: editHeaders,
+                body: JSON.stringify({ full_name: "Must roll back", ...body })
+            });
+            assert.equal(conflict.status, 409);
+            assert.match((await conflict.json()).error, message);
+        }
+        assert.equal(db.prepare("SELECT COUNT(*) AS count FROM members").get().count, 2);
+        const untaggedSearch = await call(`/api/members?q=${encodeURIComponent("HALϟ new-game")}`, { headers: editHeaders });
+        assert.equal((await untaggedSearch.json()).members.length, 0);
         const updatedDashboard = await call("/api/dashboard", { headers: editHeaders });
         assert.equal((await updatedDashboard.json()).inactiveRecords, 1);
+
+        const contenders = db.prepare("SELECT * FROM members ORDER BY id").all().map((record) => ({
+            record,
+            roles: db.prepare("SELECT branch, role FROM member_game_roles WHERE member_id = ? ORDER BY branch").all(record.id),
+            workbook: db.prepare("SELECT cells_json FROM workbook_sheet_rows WHERE sheet_name = 'HEX ALLIANCE' AND row_number = ?").get(record.source_row)
+        }));
+        const competingSaves = await Promise.all(contenders.map(({ record, roles }) =>
+            call(`/api/members/${record.id}`, {
+                method: "PUT", headers: editHeaders,
+                body: JSON.stringify({
+                    ...record,
+                    full_name: `Concurrent edit ${record.id}`,
+                    current_branches: `${record.current_branches}, HAL 6`,
+                    game_roles: [...roles, { branch: "HAL 6", role: "acting_leader" }]
+                })
+            })
+        ));
+        assert.deepEqual(competingSaves.map((response) => response.status).sort(), [200, 409]);
+        const loserIndex = competingSaves.findIndex((response) => response.status === 409);
+        assert.match((await competingSaves[loserIndex].json()).error, /1 Quyền chủ quân đoàn/);
+        const loser = contenders[loserIndex];
+        assert.deepEqual(db.prepare("SELECT * FROM members WHERE id = ?").get(loser.record.id), loser.record);
+        assert.deepEqual(db.prepare("SELECT branch, role FROM member_game_roles WHERE member_id = ? ORDER BY branch")
+            .all(loser.record.id), loser.roles);
+        assert.deepEqual(db.prepare("SELECT cells_json FROM workbook_sheet_rows WHERE sheet_name = 'HEX ALLIANCE' AND row_number = ?")
+            .get(loser.record.source_row), loser.workbook);
+        assert.equal(db.prepare("SELECT COUNT(*) AS count FROM member_game_roles WHERE branch = 'HAL 6' AND role = 'acting_leader'")
+            .get().count, 1);
 
         const removed = await call(`/api/members/${member.id}`, {
             method: "DELETE",
