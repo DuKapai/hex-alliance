@@ -7,13 +7,41 @@
     const workspaceMessage = document.getElementById("workspaceMessage");
     const editAccessDialog = document.getElementById("editAccessDialog");
     const memberDialog = document.getElementById("memberDialog");
+    const deleteDialog = document.getElementById("deleteDialog");
     const API_BASE = String(window.HAL_API_BASE || "").replace(/\/$/, "");
     const SESSION_KEY = "hal-api-session";
     const MEMBER_LOGIN_KEY = "hal-member-login";
+    const mobileQuery = window.matchMedia("(max-width: 700px)");
+    const FILTER_IDS = ["branchFilter", "roleFilter", "guildStatusFilter"];
+    const SVG_OPEN = '<svg class="hx-icon" viewBox="0 0 24 24" aria-hidden="true">';
+    const COPY_ICON = `${SVG_OPEN}<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg>`;
+    const CHECK_ICON = `${SVG_OPEN}<path d="m5 12.5 4.5 4.5L19 7.5"/></svg>`;
+    const CHEVRON_ICON = `${SVG_OPEN}<path d="m6 9 6 6 6-6"/></svg>`;
+    const supportsPopover = typeof HTMLElement.prototype.showPopover === "function";
     let canEdit = false;
     let editToken = null;
+    let editingMember = null;
     let references = {};
     let debounceTimer;
+    let toastTimer;
+    let lastTouchEnd = 0;
+
+    // Internal data is laid out for phones, so pinch and double-tap zoom stay disabled like on the main page.
+    function preventPinchZoom(event) {
+        if (event.touches && event.touches.length > 1) event.preventDefault();
+    }
+    document.addEventListener("touchstart", preventPinchZoom, { passive: false });
+    document.addEventListener("touchmove", preventPinchZoom, { passive: false });
+    ["gesturestart", "gesturechange", "gestureend"].forEach((name) => {
+        document.addEventListener(name, (event) => event.preventDefault(), { passive: false });
+    });
+    document.addEventListener("touchend", (event) => {
+        const now = Date.now();
+        const interactive = event.target instanceof Element
+            && event.target.closest("button, a, input, select, textarea, label, summary");
+        if (!interactive && now - lastTouchEnd <= 300) event.preventDefault();
+        lastTouchEnd = now;
+    }, { passive: false });
 
     async function request(url, options = {}) {
         const apiUrl = `${API_BASE}${url}`;
@@ -41,6 +69,7 @@
             loginGate.hidden = false;
             canEdit = false;
             document.querySelectorAll(".edit-column").forEach((item) => { item.hidden = true; });
+            document.querySelectorAll("dialog[open]").forEach((dialog) => dialog.close());
             showMessage(loginMessage, result.error || "Phiên đăng nhập đã hết hạn.");
         }
         if (!response.ok) throw new Error(result.error || `Yêu cầu thất bại (${response.status}).`);
@@ -58,9 +87,15 @@
         }
     }
 
-    function showMessage(element, message) {
+    function showMessage(element, message, tone = "error") {
         element.textContent = message;
+        element.classList.toggle("is-success", tone === "success");
         element.hidden = false;
+        if (element === workspaceMessage) {
+            clearTimeout(toastTimer);
+            // On phones the workspace message is a floating toast, so it hides itself.
+            if (mobileQuery.matches) toastTimer = setTimeout(() => { element.hidden = true; }, 3500);
+        }
     }
 
     function resetPasswordField(id) {
@@ -133,6 +168,7 @@
         fillSelect(document.querySelector('[name="home_branch"]'), references.branch || []);
         fillSelect(document.querySelector('[name="role"]'), references.role || []);
         renderCurrentBranchChoices(references.current_branch || references.branch || []);
+        updateFilterState();
     }
 
     function fillSelect(select, values) {
@@ -312,6 +348,8 @@
         );
         const body = document.getElementById("memberRows");
         body.replaceChildren(...members.map((member, index) => renderMember(member, index)));
+        document.getElementById("memberCards")
+            .replaceChildren(...members.map((member, index) => renderMemberCard(member, index)));
         const countLabel = guildStatus === "out"
             ? "hồ sơ đã out quân đoàn"
             : guildStatus === "in" ? "hồ sơ đang ở quân đoàn" : "hồ sơ phù hợp";
@@ -325,7 +363,7 @@
         const homeBranch = extractBranchNumbers(member.home_branch)[0];
         if (homeBranch) row.classList.add(`branch-row-${homeBranch}`);
         const fields = ["serial_number", "full_name", "birth_year", "game_name",
-            "home_branch", "current_branches", "role", "activity_status", "status", "column_1"];
+            "home_branch", "current_branches", "role", "activity_status", "status"];
         fields.forEach((field) => {
             const cell = document.createElement("td");
             if (field === "serial_number") {
@@ -333,11 +371,9 @@
             } else if (field === "home_branch" || field === "current_branches") {
                 renderBranchCell(cell, member[field]);
             } else if (field === "activity_status") {
-                const inactive = member.activity_status === "inactive" || isOutOfGuild(member);
-                const badge = document.createElement("span");
-                badge.className = `activity-badge ${inactive ? "inactive" : "active"}`;
-                badge.textContent = inactive ? "Inactive" : "Active";
-                cell.append(badge);
+                cell.append(activityBadge(member));
+            } else if (field === "game_name" && member.game_name) {
+                cell.append(gameNameWithCopy(member.game_name));
             } else {
                 cell.textContent = member[field] || "";
             }
@@ -346,31 +382,138 @@
         const actionsCell = document.createElement("td");
         actionsCell.className = "edit-column";
         actionsCell.hidden = !canEdit;
-        if (canEdit) {
-            const actions = document.createElement("div");
-            actions.className = "member-row-actions";
-            const edit = document.createElement("button");
-            edit.type = "button";
-            edit.textContent = "Sửa";
-            edit.addEventListener("click", () => openMemberDialog(member));
-            const remove = document.createElement("button");
-            remove.type = "button";
-            remove.textContent = "Xóa";
-            remove.addEventListener("click", async () => {
-                if (!window.confirm(`Xóa hồ sơ "${member.full_name || member.game_name}"?`)) return;
-                try {
-                    await request(`/api/members/${member.id}`, { method: "DELETE" });
-                    await refreshData();
-                    showMessage(workspaceMessage, "Đã xóa hồ sơ.");
-                } catch (error) {
-                    showMessage(workspaceMessage, error.message);
-                }
-            });
-            actions.append(edit, remove);
-            actionsCell.append(actions);
-        }
+        if (canEdit) actionsCell.append(memberActions(member, "member-row-actions"));
         row.append(actionsCell);
         return row;
+    }
+
+    function activityBadge(member) {
+        const inactive = member.activity_status === "inactive" || isOutOfGuild(member);
+        const badge = document.createElement("span");
+        badge.className = `activity-badge ${inactive ? "inactive" : "active"}`;
+        badge.textContent = inactive ? "Inactive" : "Active";
+        return badge;
+    }
+
+    // Game names often contain symbols that are hard to type, so every name gets a one-tap copy button.
+    function gameNameWithCopy(gameName) {
+        const wrap = document.createElement("span");
+        wrap.className = "game-name";
+        const text = document.createElement("span");
+        text.className = "game-name-text";
+        text.textContent = gameName;
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "copy-game-button";
+        button.title = "Sao chép tên game";
+        button.setAttribute("aria-label", `Sao chép tên game ${gameName}`);
+        button.innerHTML = COPY_ICON;
+        button.addEventListener("click", async (event) => {
+            event.stopPropagation();
+            if (!(await copyText(gameName))) {
+                showMessage(workspaceMessage, "Không sao chép được. Hãy nhấn giữ vào tên game để sao chép thủ công.");
+                return;
+            }
+            clearTimeout(button.copiedTimer);
+            button.classList.add("is-copied");
+            button.innerHTML = CHECK_ICON;
+            button.title = "Đã sao chép";
+            button.copiedTimer = setTimeout(() => {
+                button.classList.remove("is-copied");
+                button.innerHTML = COPY_ICON;
+                button.title = "Sao chép tên game";
+            }, 1600);
+            if (mobileQuery.matches) showMessage(workspaceMessage, `Đã sao chép: ${gameName}`, "success");
+        });
+        wrap.append(text, button);
+        return wrap;
+    }
+
+    async function copyText(text) {
+        if (navigator.clipboard && window.isSecureContext) {
+            try {
+                await navigator.clipboard.writeText(text);
+                return true;
+            } catch {
+                // Fall back to the legacy copy command below.
+            }
+        }
+        const area = document.createElement("textarea");
+        area.value = text;
+        area.setAttribute("readonly", "");
+        area.style.cssText = "position:fixed;top:0;left:0;opacity:0;font-size:16px;pointer-events:none";
+        document.body.append(area);
+        area.select();
+        area.setSelectionRange(0, text.length);
+        let copied = false;
+        try {
+            copied = document.execCommand("copy");
+        } catch {
+            copied = false;
+        }
+        area.remove();
+        return copied;
+    }
+
+    function memberActions(member, className) {
+        const actions = document.createElement("div");
+        actions.className = className;
+        const edit = document.createElement("button");
+        edit.type = "button";
+        edit.textContent = "Sửa";
+        edit.addEventListener("click", () => openMemberDialog(member));
+        actions.append(edit);
+        return actions;
+    }
+
+    function renderMemberCard(member, displayIndex) {
+        const card = document.createElement("li");
+        card.className = "member-card";
+        const homeBranch = extractBranchNumbers(member.home_branch)[0];
+        if (homeBranch) card.classList.add(`branch-row-${homeBranch}`);
+        if (member.activity_status === "inactive" || isOutOfGuild(member)) card.classList.add("is-inactive");
+
+        const head = document.createElement("div");
+        head.className = "member-card-head";
+        const index = document.createElement("span");
+        index.className = "member-card-index";
+        index.textContent = String(displayIndex + 1);
+        const title = document.createElement("div");
+        title.className = "member-card-title";
+        const name = document.createElement("strong");
+        name.textContent = member.full_name || "Chưa có họ tên";
+        let gameName;
+        if (member.game_name) {
+            gameName = gameNameWithCopy(member.game_name);
+        } else {
+            gameName = document.createElement("span");
+            gameName.className = "game-name is-missing";
+            gameName.textContent = "Chưa có tên game";
+        }
+        title.append(name, gameName);
+        head.append(index, title, activityBadge(member));
+
+        const meta = document.createElement("dl");
+        meta.className = "member-card-meta";
+        const addMeta = (label, render, wide = false) => {
+            const item = document.createElement("div");
+            if (wide) item.className = "wide";
+            const term = document.createElement("dt");
+            term.textContent = label;
+            const detail = document.createElement("dd");
+            render(detail);
+            item.append(term, detail);
+            meta.append(item);
+        };
+        addMeta("Trực thuộc", (detail) => renderBranchCell(detail, member.home_branch || "—"));
+        addMeta("Đang ở", (detail) => renderBranchCell(detail, member.current_branches || "—"));
+        addMeta("Chức vụ", (detail) => { detail.textContent = member.role || "—"; });
+        addMeta("Năm sinh", (detail) => { detail.textContent = member.birth_year || "—"; });
+        if (member.status) addMeta("Ghi chú", (detail) => { detail.textContent = member.status; }, true);
+
+        card.append(head, meta);
+        if (canEdit) card.append(memberActions(member, "member-card-actions"));
+        return card;
     }
 
     async function refreshData() {
@@ -380,8 +523,12 @@
     function openMemberDialog(member) {
         const form = document.getElementById("memberForm");
         form.reset();
+        editingMember = member;
+        document.getElementById("memberDangerZone").hidden = !member;
         document.getElementById("memberFormMessage").hidden = true;
         document.getElementById("memberId").value = member ? member.id : "";
+        // "Cột 1" is no longer shown, but its old value is kept so saving does not erase it.
+        document.getElementById("memberColumn1").value = "";
         document.getElementById("memberDialogTitle").textContent = member ? "Cập nhật thành viên" : "Thêm thành viên";
         if (member) {
             for (const [key, value] of Object.entries(member)) {
@@ -390,8 +537,20 @@
             }
         }
         form.elements.namedItem("left_guild").checked = Boolean(member && Number(member.left_guild));
+        syncOutStatus();
+        document.getElementById("gameNameHint").hidden = true;
         setCurrentBranchChoices(member ? member.current_branches : "");
         memberDialog.showModal();
+    }
+
+    // Leaving the guild always means Inactive, so the Active choice is locked while the box is ticked.
+    function syncOutStatus() {
+        const form = document.getElementById("memberForm");
+        const out = form.elements.namedItem("left_guild").checked;
+        const status = form.elements.namedItem("activity_status");
+        status.querySelector('option[value="active"]').disabled = out;
+        if (out) status.value = "inactive";
+        status.closest("label").classList.toggle("is-locked", out);
     }
 
     document.querySelectorAll("[data-password-toggle]").forEach((button) => {
@@ -457,7 +616,7 @@
             resetPasswordField("editPassword");
             editAccessDialog.close();
             setEditMode(true);
-            showMessage(workspaceMessage, "Đã bật chế độ chỉnh sửa.");
+            showMessage(workspaceMessage, "Đã bật chế độ chỉnh sửa.", "success");
         } catch (error) {
             showMessage(message, error.message);
         }
@@ -480,10 +639,45 @@
         }
     });
 
-    document.getElementById("leftGuild").addEventListener("change", (event) => {
-        if (event.currentTarget.checked) {
-            document.getElementById("memberForm").elements.namedItem("activity_status").value = "inactive";
+    document.getElementById("leftGuild").addEventListener("change", syncOutStatus);
+
+    document.getElementById("pasteGameNameButton").addEventListener("click", async () => {
+        const input = document.getElementById("memberGameName");
+        const button = document.getElementById("pasteGameNameButton");
+        const hint = document.getElementById("gameNameHint");
+        const showHint = (text, tone) => {
+            hint.textContent = text;
+            hint.classList.toggle("is-success", tone === "success");
+            hint.hidden = false;
+        };
+        let text;
+        try {
+            if (!navigator.clipboard || typeof navigator.clipboard.readText !== "function") throw new Error("unsupported");
+            text = await navigator.clipboard.readText();
+        } catch {
+            input.focus();
+            showHint("Trình duyệt chặn đọc bộ nhớ tạm. Hãy nhấn giữ vào ô Tên game rồi chọn Dán.");
+            return;
         }
+        text = String(text || "").replace(/[\r\n\t]+/g, " ").trim().slice(0, input.maxLength > 0 ? input.maxLength : 500);
+        if (!text) {
+            input.focus();
+            showHint("Bộ nhớ tạm đang trống. Hãy sao chép tên game trước.");
+            return;
+        }
+        input.value = text;
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+        showHint("Đã dán tên game.", "success");
+        clearTimeout(button.pastedTimer);
+        button.classList.add("is-done");
+        button.pastedTimer = setTimeout(() => {
+            button.classList.remove("is-done");
+            hint.hidden = true;
+        }, 1800);
+    });
+
+    document.getElementById("memberGameName").addEventListener("input", (event) => {
+        if (event.isTrusted) document.getElementById("gameNameHint").hidden = true;
     });
 
     document.getElementById("addMemberButton").addEventListener("click", () => openMemberDialog(null));
@@ -506,7 +700,7 @@
             });
             memberDialog.close();
             await refreshData();
-            showMessage(workspaceMessage, "Đã lưu thay đổi.");
+            showMessage(workspaceMessage, "Đã lưu thay đổi.", "success");
         } catch (error) {
             showMessage(message, error.message);
         }
@@ -516,6 +710,59 @@
         button.addEventListener("click", () => button.closest("dialog").close());
     });
 
+    document.getElementById("deleteMemberButton").addEventListener("click", () => {
+        if (!editingMember) return;
+        document.getElementById("deleteMemberName").textContent =
+            `"${editingMember.full_name || editingMember.game_name || "chưa đặt tên"}"`;
+        document.getElementById("deleteMessage").hidden = true;
+        resetPasswordField("deletePassword");
+        deleteDialog.showModal();
+        document.getElementById("deletePassword").focus();
+    });
+
+    // Deleting asks for the edit password again; the server re-verifies it and the fresh token performs the delete.
+    document.getElementById("deleteForm").addEventListener("submit", async (event) => {
+        event.preventDefault();
+        if (!editingMember) return;
+        const message = document.getElementById("deleteMessage");
+        const passwordInput = document.getElementById("deletePassword");
+        const submitButton = document.getElementById("confirmDeleteButton");
+        message.hidden = true;
+        if (!passwordInput.value.trim()) {
+            showMessage(message, "Vui lòng nhập lại mật khẩu chỉnh sửa để xóa.");
+            passwordInput.focus();
+            return;
+        }
+        submitButton.disabled = true;
+        try {
+            const auth = await request("/api/auth/edit", {
+                method: "POST",
+                body: JSON.stringify({ password: passwordInput.value })
+            });
+            if (auth.token) editToken = auth.token;
+            await request(`/api/members/${editingMember.id}`, { method: "DELETE" });
+        } catch (error) {
+            showMessage(message, error.message);
+            passwordInput.select();
+            return;
+        } finally {
+            submitButton.disabled = false;
+        }
+        deleteDialog.close();
+        memberDialog.close();
+        try {
+            await refreshData();
+            showMessage(workspaceMessage, "Đã xóa hồ sơ.", "success");
+        } catch (error) {
+            showMessage(workspaceMessage, error.message);
+        }
+    });
+
+    document.getElementById("deletePassword").addEventListener("input", () => {
+        document.getElementById("deleteMessage").hidden = true;
+    });
+    deleteDialog.addEventListener("close", () => resetPasswordField("deletePassword"));
+
     document.querySelectorAll(".members-tabs [data-tab]").forEach((button) => {
         button.addEventListener("click", () => {
             document.querySelectorAll(".members-tabs [data-tab]").forEach((tab) =>
@@ -523,19 +770,52 @@
             );
             document.querySelectorAll(".members-panel").forEach((panel) => { panel.hidden = true; });
             document.getElementById(`${button.dataset.tab}Panel`).hidden = false;
+            if (mobileQuery.matches) window.scrollTo({ top: 0, behavior: "auto" });
         });
+    });
+
+    const memberFilters = document.getElementById("memberFilters");
+    const filterToggle = document.getElementById("filterToggle");
+
+    function updateFilterState() {
+        const active = FILTER_IDS.filter((id) => {
+            const select = document.getElementById(id);
+            select.closest("label").classList.toggle("is-set", Boolean(select.value));
+            return Boolean(select.value);
+        }).length;
+        const count = document.getElementById("filterCount");
+        count.textContent = String(active);
+        count.hidden = active === 0;
+        filterToggle.classList.toggle("is-active", active > 0);
+        document.getElementById("clearFilters").disabled = active === 0;
+    }
+
+    filterToggle.addEventListener("click", () => {
+        const open = memberFilters.classList.toggle("is-open");
+        filterToggle.setAttribute("aria-expanded", String(open));
+    });
+
+    document.getElementById("clearFilters").addEventListener("click", () => {
+        FILTER_IDS.forEach((id) => { document.getElementById(id).value = ""; });
+        updateFilterState();
+        loadMembers().catch((error) => showMessage(workspaceMessage, error.message));
+    });
+
+    workspaceMessage.addEventListener("click", () => {
+        if (mobileQuery.matches) workspaceMessage.hidden = true;
     });
 
     document.getElementById("memberSearch").addEventListener("input", () => {
         clearTimeout(debounceTimer);
         debounceTimer = setTimeout(() => loadMembers().catch((error) => showMessage(workspaceMessage, error.message)), 200);
     });
-    document.getElementById("branchFilter").addEventListener("change", () =>
-        loadMembers().catch((error) => showMessage(workspaceMessage, error.message)));
-    document.getElementById("roleFilter").addEventListener("change", () =>
-        loadMembers().catch((error) => showMessage(workspaceMessage, error.message)));
-    document.getElementById("guildStatusFilter").addEventListener("change", () =>
-        loadMembers().catch((error) => showMessage(workspaceMessage, error.message)));
+    FILTER_IDS.forEach((id) => {
+        document.getElementById(id).addEventListener("change", () => {
+            updateFilterState();
+            loadMembers().catch((error) => showMessage(workspaceMessage, error.message));
+        });
+    });
+    updateFilterState();
     document.getElementById("currentBranchChoices").addEventListener("change", (event) => {
         const changed = event.target;
         if (!(changed instanceof HTMLInputElement) || changed.name !== "current_branches") return;
@@ -575,6 +855,252 @@
         await Promise.all([loadDashboard(), loadReferences(), loadMembers()]);
         setEditMode(false);
     }
+
+    // Native select popups ignore the page theme (white/blue system lists), so each select gets a themed
+    // listbox: an anchored panel on desktop and a bottom sheet on phones. The hidden native select still
+    // holds the value, submits with the form and fires change events, so the rest of the page is unchanged.
+    let selectUid = 0;
+    function enhanceSelect(select) {
+        if (!supportsPopover || select.classList.contains("hx-native")) return;
+        selectUid += 1;
+        const uid = selectUid;
+        const isFormSelect = Boolean(select.closest(".member-form-grid"));
+        const label = select.closest("label");
+        let labelText = label ? label.querySelector(".members-filter-label") : null;
+        if (label && !labelText) {
+            const textNode = [...label.childNodes].find((node) =>
+                node.nodeType === Node.TEXT_NODE && node.textContent.trim());
+            if (textNode) {
+                labelText = document.createElement("span");
+                labelText.className = "hx-select-label";
+                labelText.textContent = textNode.textContent.trim();
+                textNode.replaceWith(labelText);
+            }
+        }
+        if (labelText && !labelText.id) labelText.id = `hxLabel${uid}`;
+
+        const field = document.createElement("div");
+        field.className = "hx-select";
+        const trigger = document.createElement("button");
+        trigger.type = "button";
+        trigger.className = "hx-select-trigger";
+        trigger.setAttribute("aria-haspopup", "listbox");
+        trigger.setAttribute("aria-expanded", "false");
+        const dot = document.createElement("span");
+        dot.className = "hx-dot";
+        dot.setAttribute("aria-hidden", "true");
+        const valueText = document.createElement("span");
+        valueText.className = "hx-select-value";
+        valueText.id = `hxValue${uid}`;
+        trigger.append(dot, valueText);
+        trigger.insertAdjacentHTML("beforeend", CHEVRON_ICON);
+        trigger.setAttribute("aria-labelledby", labelText ? `${labelText.id} ${valueText.id}` : valueText.id);
+        field.append(trigger);
+        select.after(field);
+        select.classList.add("hx-native");
+        select.tabIndex = -1;
+        select.setAttribute("aria-hidden", "true");
+
+        const pop = document.createElement("div");
+        pop.className = "hx-select-pop";
+        pop.setAttribute("popover", "auto");
+        const head = document.createElement("div");
+        head.className = "hx-select-head";
+        head.textContent = labelText ? labelText.textContent : "";
+        const list = document.createElement("div");
+        list.className = "hx-select-list";
+        list.id = `hxList${uid}`;
+        list.setAttribute("role", "listbox");
+        if (labelText) list.setAttribute("aria-labelledby", labelText.id);
+        pop.append(head, list);
+        trigger.setAttribute("aria-controls", list.id);
+        // Inside a modal dialog everything outside it is inert, so the list must live in the dialog.
+        const dialog = select.closest("dialog");
+        (dialog || document.body).append(pop);
+        trigger.popoverTargetElement = pop;
+
+        const isOpen = () => pop.matches(":popover-open");
+        const items = () => [...list.querySelectorAll(".hx-option")];
+        const enabledItems = () => items().filter((item) => item.getAttribute("aria-disabled") !== "true");
+        const branchOf = (option) => {
+            const match = option ? /^HAL\s*([1-6])$/i.exec(option.text.trim()) : null;
+            return match ? match[1] : "";
+        };
+        const paintDot = (element, option) => {
+            const branch = branchOf(option);
+            element.className = branch ? `hx-dot hx-branch-${branch}` : "hx-dot";
+            element.hidden = !branch;
+        };
+
+        function updateTrigger() {
+            const option = select.options[select.selectedIndex];
+            valueText.textContent = option ? option.text : "";
+            paintDot(dot, option);
+            trigger.classList.toggle("is-placeholder", !option || (isFormSelect && option.value === ""));
+            items().forEach((item) => {
+                item.setAttribute("aria-selected", String(Number(item.dataset.index) === select.selectedIndex));
+            });
+        }
+
+        function renderOptions() {
+            list.replaceChildren(...[...select.options].map((option, index) => {
+                const item = document.createElement("button");
+                item.type = "button";
+                item.className = "hx-option";
+                item.tabIndex = -1;
+                item.dataset.index = String(index);
+                item.setAttribute("role", "option");
+                if (option.disabled) item.setAttribute("aria-disabled", "true");
+                if (isFormSelect && option.value === "") item.classList.add("is-placeholder");
+                const optionDot = document.createElement("span");
+                optionDot.setAttribute("aria-hidden", "true");
+                paintDot(optionDot, option);
+                const text = document.createElement("span");
+                text.className = "hx-option-text";
+                text.textContent = option.text;
+                item.append(optionDot, text);
+                item.insertAdjacentHTML("beforeend", CHECK_ICON);
+                return item;
+            }));
+            updateTrigger();
+        }
+
+        function choose(index) {
+            const option = select.options[index];
+            if (!option || option.disabled) return;
+            const changed = select.selectedIndex !== index;
+            select.selectedIndex = index;
+            pop.hidePopover();
+            trigger.focus({ preventScroll: true });
+            if (changed) {
+                select.dispatchEvent(new Event("input", { bubbles: true }));
+                select.dispatchEvent(new Event("change", { bubbles: true }));
+            }
+        }
+
+        function place() {
+            if (mobileQuery.matches) {
+                pop.removeAttribute("style");
+                return;
+            }
+            const rect = trigger.getBoundingClientRect();
+            const gap = 6;
+            const margin = 12;
+            const below = window.innerHeight - rect.bottom - gap - margin;
+            const above = rect.top - gap - margin;
+            const wanted = Math.min(320, select.options.length * 42 + 12);
+            const openUp = below < wanted && above > below;
+            const width = Math.max(rect.width, 180);
+            pop.style.width = `${width}px`;
+            pop.style.left = `${Math.max(margin, Math.min(rect.left, window.innerWidth - width - margin))}px`;
+            pop.style.maxHeight = `${Math.max(140, Math.min(320, openUp ? above : below))}px`;
+            pop.style.top = openUp ? "auto" : `${rect.bottom + gap}px`;
+            pop.style.bottom = openUp ? `${window.innerHeight - rect.top + gap}px` : "auto";
+            pop.classList.toggle("is-up", openUp);
+        }
+
+        pop.addEventListener("beforetoggle", (event) => {
+            if (event.newState === "open") place();
+        });
+        pop.addEventListener("toggle", (event) => {
+            const open = event.newState === "open";
+            trigger.setAttribute("aria-expanded", String(open));
+            field.classList.toggle("is-open", open);
+            const active = document.activeElement;
+            if (open) {
+                const target = list.querySelector('.hx-option[aria-selected="true"]:not([aria-disabled="true"])')
+                    || enabledItems()[0];
+                if (target) {
+                    target.focus({ preventScroll: true });
+                    target.scrollIntoView({ block: "nearest" });
+                }
+            } else if (!active || active === document.body || active === dialog || pop.contains(active)) {
+                trigger.focus({ preventScroll: true });
+            }
+        });
+
+        list.addEventListener("click", (event) => {
+            const item = event.target instanceof Element ? event.target.closest(".hx-option") : null;
+            if (item) choose(Number(item.dataset.index));
+        });
+
+        trigger.addEventListener("keydown", (event) => {
+            if ((event.key === "ArrowDown" || event.key === "ArrowUp") && !isOpen()) {
+                event.preventDefault();
+                pop.showPopover();
+            }
+        });
+
+        let typed = "";
+        let typedTimer;
+        pop.addEventListener("keydown", (event) => {
+            if (event.key === "Escape" || event.key === "Tab") {
+                event.preventDefault();
+                pop.hidePopover();
+                trigger.focus({ preventScroll: true });
+                return;
+            }
+            const choices = enabledItems();
+            const current = choices.indexOf(document.activeElement);
+            let next = null;
+            if (event.key === "ArrowDown") next = choices[Math.min(choices.length - 1, current + 1)];
+            else if (event.key === "ArrowUp") next = choices[Math.max(0, current - 1)];
+            else if (event.key === "Home") next = choices[0];
+            else if (event.key === "End") next = choices[choices.length - 1];
+            else if (event.key.length === 1 && event.key !== " " && !event.ctrlKey && !event.metaKey && !event.altKey) {
+                typed += normalizeText(event.key);
+                clearTimeout(typedTimer);
+                typedTimer = setTimeout(() => { typed = ""; }, 700);
+                const query = /^(.)\1+$/.test(typed) ? typed[0] : typed;
+                const ordered = [...choices.slice(current + 1), ...choices.slice(0, current + 1)];
+                next = ordered.find((item) => normalizeText(item.textContent).startsWith(query)) || null;
+            }
+            if (next) {
+                event.preventDefault();
+                next.focus({ preventScroll: true });
+                next.scrollIntoView({ block: "nearest" });
+            }
+        });
+
+        if (label) {
+            label.addEventListener("click", (event) => {
+                if (field.contains(event.target)) return;
+                event.preventDefault();
+                trigger.focus();
+            });
+        }
+        if (dialog) dialog.addEventListener("close", () => { if (isOpen()) pop.hidePopover(); });
+        window.addEventListener("scroll", (event) => {
+            if (isOpen() && !mobileQuery.matches && !(event.target instanceof Node && pop.contains(event.target))) {
+                pop.hidePopover();
+            }
+        }, { capture: true, passive: true });
+        window.addEventListener("resize", () => { if (isOpen()) place(); });
+
+        // Code elsewhere sets select.value / selectedIndex directly (no change event), so mirror those writes.
+        ["value", "selectedIndex"].forEach((prop) => {
+            const descriptor = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, prop);
+            Object.defineProperty(select, prop, {
+                configurable: true,
+                get() { return descriptor.get.call(this); },
+                set(next) {
+                    descriptor.set.call(this, next);
+                    updateTrigger();
+                }
+            });
+        });
+        if (select.form) select.form.addEventListener("reset", () => setTimeout(updateTrigger, 0));
+        new MutationObserver(renderOptions).observe(select, {
+            childList: true,
+            subtree: true,
+            characterData: true,
+            attributes: true,
+            attributeFilter: ["disabled", "label", "value"]
+        });
+        renderOptions();
+    }
+
+    document.querySelectorAll("select").forEach(enhanceSelect);
 
     restoreViewSession().catch((error) =>
         showMessage(workspace.hidden ? loginMessage : workspaceMessage, error.message));

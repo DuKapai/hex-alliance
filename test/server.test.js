@@ -33,6 +33,10 @@ test("view password gates records and the separate edit password gates writes", 
     setupDb.exec(fs.readFileSync(path.join(__dirname, "..", "db", "migrations", "003_left_guild.sql"), "utf8"));
     assert.equal(setupDb.prepare("SELECT left_guild FROM members WHERE full_name = ?")
         .get("Migration Status Test").left_guild, 1);
+    setupDb.prepare("UPDATE members SET activity_status = 'active' WHERE full_name = ?").run("Migration Status Test");
+    setupDb.exec(fs.readFileSync(path.join(__dirname, "..", "db", "migrations", "004_left_guild_inactive.sql"), "utf8"));
+    assert.equal(setupDb.prepare("SELECT activity_status FROM members WHERE full_name = ?")
+        .get("Migration Status Test").activity_status, "inactive");
     setupDb.prepare("DELETE FROM members WHERE full_name = ?").run("Migration Status Test");
     setupDb.prepare(`
         INSERT INTO members (
@@ -119,10 +123,19 @@ test("view password gates records and the separate edit password gates writes", 
         assert.equal(created.status, 201);
         const { member } = await created.json();
         assert.equal(member.serial_number, "2");
-        assert.equal(member.activity_status, "active");
+        assert.equal(member.activity_status, "inactive");
         assert.equal(member.left_guild, 1);
         const capacityWithOutMember = await fetch(`${origin}/api/dashboard`, { headers: editHeaders });
-        assert.equal((await capacityWithOutMember.json()).capacity.active, 1);
+        const statsWithOutMember = await capacityWithOutMember.json();
+        assert.equal(statsWithOutMember.capacity.active, 1);
+        assert.equal(statsWithOutMember.activeRecords, 1);
+        assert.equal(statsWithOutMember.inactiveRecords, 1);
+        const outButActive = await fetch(`${origin}/api/members/${member.id}`, {
+            method: "PUT",
+            headers: editHeaders,
+            body: JSON.stringify({ full_name: "New Member", activity_status: "active", left_guild: true })
+        });
+        assert.equal((await outButActive.json()).member.activity_status, "inactive");
 
         const updated = await fetch(`${origin}/api/members/${member.id}`, {
             method: "PUT",

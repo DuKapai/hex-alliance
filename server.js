@@ -170,6 +170,7 @@ function createApp(options = {}) {
             throw new Error("Trạng thái quân đoàn không hợp lệ.");
         }
         member.left_guild = [true, 1, "1"].includes(body.left_guild) ? 1 : 0;
+        if (member.left_guild) member.activity_status = "inactive";
         member.extra_data_json = "{}";
         member.updated_at = new Date().toISOString();
         return member;
@@ -249,12 +250,11 @@ function createApp(options = {}) {
         for (let index = 1; index <= 6; index += 1) branchCounts.set(`HAL ${index}`, 0);
         for (let index = 1; index <= 6; index += 1) activeBranchCounts.set(`HAL ${index}`, 0);
         let placements = 0;
-        const activeRecords = members.filter((member) => member.activity_status === "active").length;
-        const activeInGuildRecords = members.filter((member) =>
-            member.activity_status === "active" && !member.left_guild
-        ).length;
+        const isActive = (member) => member.activity_status === "active" && !member.left_guild;
+        const activeRecords = members.filter(isActive).length;
+        const activeInGuildRecords = activeRecords;
         for (const member of members) {
-            if (member.activity_status === "active" && !member.left_guild) {
+            if (isActive(member)) {
                 const homeBranch = String(member.home_branch || "");
                 const normalizedHomeBranch = homeBranch.normalize("NFD")
                     .replace(/[\u0300-\u036f]/g, "")
@@ -298,7 +298,7 @@ function createApp(options = {}) {
         res.json({
             totalRecords: members.length,
             activeRecords,
-            inactiveRecords: members.filter((member) => member.activity_status === "inactive").length,
+            inactiveRecords: members.length - activeRecords,
             capacity: {
                 perBranch: branchCapacity,
                 total: totalCapacity,

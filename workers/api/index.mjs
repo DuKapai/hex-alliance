@@ -168,6 +168,7 @@ async function normalizeMember(body) {
         throw new Error("Trạng thái quân đoàn không hợp lệ.");
     }
     member.left_guild = [true, 1, "1"].includes(body.left_guild) ? 1 : 0;
+    if (member.left_guild) member.activity_status = "inactive";
     if (!member.full_name && !member.game_name) {
         throw new Error("Cần nhập họ tên hoặc tên game.");
     }
@@ -269,13 +270,12 @@ async function handleApi(request, env) {
         const branchCounts = new Map(Array.from({ length: 6 }, (_, index) => [`HAL ${index + 1}`, 0]));
         const activeBranchCounts = new Map(Array.from({ length: 6 }, (_, index) => [`HAL ${index + 1}`, 0]));
         const branchCapacity = 55;
-        const activeRecords = members.filter((member) => member.activity_status === "active").length;
-        const activeInGuildRecords = members.filter((member) =>
-            member.activity_status === "active" && !member.left_guild
-        ).length;
+        const isActive = (member) => member.activity_status === "active" && !member.left_guild;
+        const activeRecords = members.filter(isActive).length;
+        const activeInGuildRecords = activeRecords;
         let placements = 0;
         for (const member of members) {
-            if (member.activity_status === "active" && !member.left_guild) {
+            if (isActive(member)) {
                 const homeBranch = String(member.home_branch || "");
                 const normalizedHomeBranch = homeBranch.normalize("NFD")
                     .replace(/[\u0300-\u036f]/g, "")
@@ -319,7 +319,7 @@ async function handleApi(request, env) {
         return respond({
             totalRecords: members.length,
             activeRecords,
-            inactiveRecords: members.filter((member) => member.activity_status === "inactive").length,
+            inactiveRecords: members.length - activeRecords,
             capacity: {
                 perBranch: branchCapacity,
                 total: totalCapacity,

@@ -82,6 +82,13 @@ test("Cloudflare API protects member data and requires edit password for writes"
     ));
     assert.equal(db.prepare("SELECT left_guild FROM members WHERE full_name = ?")
         .get("Migration Status Test").left_guild, 1);
+    db.prepare("UPDATE members SET activity_status = 'active' WHERE full_name = ?").run("Migration Status Test");
+    db.exec(fs.readFileSync(
+        path.join(__dirname, "..", "workers", "api", "migrations", "0004_left_guild_inactive.sql"),
+        "utf8"
+    ));
+    assert.equal(db.prepare("SELECT activity_status FROM members WHERE full_name = ?")
+        .get("Migration Status Test").activity_status, "inactive");
     db.prepare("DELETE FROM members WHERE full_name = ?").run("Migration Status Test");
     db.prepare("INSERT INTO workbook_sheets (name, position, imported_at) VALUES (?, ?, ?)")
         .run("HEX ALLIANCE", 0, new Date().toISOString());
@@ -182,10 +189,19 @@ test("Cloudflare API protects member data and requires edit password for writes"
         assert.equal(created.status, 201);
         const { member } = await created.json();
         assert.equal(member.serial_number, "2");
-        assert.equal(member.activity_status, "active");
+        assert.equal(member.activity_status, "inactive");
         assert.equal(member.left_guild, 1);
         const capacityWithOutMember = await call("/api/dashboard", { headers: editHeaders });
-        assert.equal((await capacityWithOutMember.json()).capacity.active, 1);
+        const statsWithOutMember = await capacityWithOutMember.json();
+        assert.equal(statsWithOutMember.capacity.active, 1);
+        assert.equal(statsWithOutMember.activeRecords, 1);
+        assert.equal(statsWithOutMember.inactiveRecords, 1);
+        const outButActive = await call(`/api/members/${member.id}`, {
+            method: "PUT",
+            headers: editHeaders,
+            body: JSON.stringify({ full_name: "New Member", activity_status: "active", left_guild: true })
+        });
+        assert.equal((await outButActive.json()).member.activity_status, "inactive");
 
         const updated = await call(`/api/members/${member.id}`, {
             method: "PUT",
