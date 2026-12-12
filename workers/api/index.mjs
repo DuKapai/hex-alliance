@@ -494,6 +494,7 @@ async function handleApi(request, env) {
         try {
             const body = await request.json();
             member = await normalizeMember(body, existing.renamed_for_guild);
+            member.community_role = member.community_role ?? existing.community_role;
             gameRoles = normalizeGameRoles(body.game_roles, member);
             if (gameRoles === null) gameRoles = normalizeGameRoles(existingGameRoles.results, member);
         } catch (error) {

@@ -75,7 +75,8 @@ quota is exceeded, requests can be rejected until the quota resets.
 
    Commit and push that non-secret URL. GitHub Pages will then publish the
    frontend at `https://dukapai.github.io/hex-alliance/`, including the member
-   form at `/hex-alliance/members.html`.
+   form at `/hex-alliance/members` (old `members.html` links are rewritten to
+   that clean path in the address bar).
 
 ### GitHub Actions auto-deploy
 
@@ -129,12 +130,21 @@ GitHub Pages continues publishing the static website from the branch.
 - `community_role` records the role in the community/box. Only one `owner`
   (Chủ quân đoàn) may exist across all six HAL branches. Community acting
   leaders and veterans are not limited by the game's slot counts.
+  The global owner sees a read-only all-HAL summary instead of branch-permission
+  selectors and does not occupy acting-leader/veteran game slots. Saving a
+  promotion to owner with no branch assignments releases previous game slots;
+  explicit branch assignments for an owner are rejected by both APIs.
 - `member_game_roles` records a separate permission for each joined HAL:
   one acting leader (Quyền chủ quân đoàn), three veterans (Kì cựu), or an
   ordinary member. A member can have only one permission per HAL.
-- The old `role` field is retained as reference data. Migration does not infer
-  either new role from mixed legacy values; editors must confirm them. Blank
-  means unconfirmed, not demoted to ordinary member.
+- The old `role` field is retained as reference data. The role-scope migration
+  initially leaves both new scopes unconfirmed. The approved one-time backfill
+  (`007_backfill_community_roles.sql`, or D1 `0007_backfill_community_roles.sql`)
+  copies the five known legacy titles into blank box roles only. It preserves
+  existing box assignments, original data, and all game permissions. Blank or
+  unknown legacy titles stay unconfirmed; they are not demoted to ordinary
+  member. Owner conflicts abort the backfill rather than choosing an owner.
+  Game permissions must be assigned separately by an editor.
 - These game permissions describe available in-game controls, not a ranking
   of contribution or preferential treatment. The roster shows both scopes
   separately and has a collapsible explanation with confirmed slot counts.

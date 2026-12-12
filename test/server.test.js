@@ -179,7 +179,7 @@ test("view password gates records and the separate edit password gates writes", 
             headers: editHeaders,
             body: JSON.stringify({
                 full_name: "Updated Member", game_name: "new-game", activity_status: "inactive",
-                left_guild: false, renamed_for_guild: false, community_role: "owner",
+                left_guild: false, renamed_for_guild: false, community_role: "acting_leader",
                 current_branches: "HAL 1", game_roles: [{ branch: "HAL 1", role: "acting_leader" }]
             })
         });
@@ -190,10 +190,9 @@ test("view password gates records and the separate edit password gates writes", 
         assert.equal(updatedMember.left_guild, 0);
         assert.equal(updatedMember.renamed_for_guild, 0);
         assert.equal(updatedMember.game_name, "new-game");
-        assert.equal(updatedMember.community_role, "owner");
+        assert.equal(updatedMember.community_role, "acting_leader");
         assert.deepEqual(updatedMember.game_roles, [{ branch: "HAL 1", role: "acting_leader" }]);
         for (const [body, message] of [
-            [{ community_role: "owner" }, /1 Chủ quân đoàn/],
             [{ community_role: "veteran", current_branches: "HAL 1", game_roles: [{ branch: "HAL 1", role: "acting_leader" }] }, /1 Quyền chủ quân đoàn/]
         ]) {
             const conflict = await fetch(`${origin}/api/members`, {
@@ -237,6 +236,33 @@ test("view password gates records and the separate edit password gates writes", 
             .get(loser.record.source_row), loser.workbook);
         assert.equal(app.locals.db.prepare("SELECT COUNT(*) AS count FROM member_game_roles WHERE branch = 'HAL 6' AND role = 'acting_leader'")
             .get().count, 1);
+
+        const previous = app.locals.db.prepare("SELECT * FROM members WHERE id = ?").get(member.id);
+        const promoted = await fetch(`${origin}/api/members/${member.id}`, {
+            method: "PUT", headers: editHeaders,
+            body: JSON.stringify({ ...previous, community_role: "owner" })
+        });
+        assert.equal(promoted.status, 200);
+        const owner = (await promoted.json()).member;
+        assert.equal(owner.community_role, "owner");
+        assert.deepEqual(owner.game_roles, []);
+        assert.equal(app.locals.db.prepare("SELECT COUNT(*) AS count FROM member_game_roles WHERE member_id = ?").get(member.id).count, 0);
+        const extraOwner = await fetch(`${origin}/api/members`, {
+            method: "POST", headers: editHeaders,
+            body: JSON.stringify({ full_name: "Second owner", community_role: "owner" })
+        });
+        assert.equal(extraOwner.status, 409);
+        assert.match((await extraOwner.json()).error, /1 Chủ quân đoàn/);
+        const rejectedOwnerSlot = await fetch(`${origin}/api/members/${member.id}`, {
+            method: "PUT", headers: editHeaders,
+            body: JSON.stringify({
+                ...previous, community_role: undefined,
+                game_roles: [{ branch: "HAL 1", role: "acting_leader" }]
+            })
+        });
+        assert.equal(rejectedOwnerSlot.status, 400);
+        assert.match((await rejectedOwnerSlot.json()).error, /Chủ quân đoàn/);
+        assert.equal(app.locals.db.prepare("SELECT community_role FROM members WHERE id = ?").get(member.id).community_role, "owner");
 
         const removed = await fetch(`${origin}/api/members/${member.id}`, {
             method: "DELETE",

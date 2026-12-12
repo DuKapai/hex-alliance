@@ -218,18 +218,32 @@
             stack.textContent = "Không áp dụng";
             return;
         }
+        if (member.community_role === "owner") {
+            stack.textContent = "Chủ quân đoàn — toàn bộ 6 HAL";
+            return;
+        }
         const assignments = member.game_roles || [];
         if (!assignments.length) {
             stack.textContent = "Chưa xác nhận quyền game";
             return;
         }
+        const branchesByRole = new Map();
         assignments.forEach((assignment) => {
+            if (!branchesByRole.has(assignment.role)) branchesByRole.set(assignment.role, []);
+            branchesByRole.get(assignment.role).push(assignment.branch);
+        });
+        roleOptions.game.forEach((role) => {
+            const branches = branchesByRole.get(role.value);
+            if (!branches?.length) return;
             const line = document.createElement("span");
             line.className = "member-game-role-line";
-            renderBranchCell(line, assignment.branch);
             const label = document.createElement("span");
-            label.textContent = roleLabel(roleOptions.game, assignment.role);
-            line.append(label);
+            label.className = "member-game-role-label";
+            label.textContent = role.label;
+            const badges = document.createElement("span");
+            badges.className = "member-game-role-branches";
+            branches.forEach((branch) => renderBranchCell(badges, branch));
+            line.append(label, badges);
             stack.append(line);
         });
     }
@@ -274,12 +288,13 @@
     function updateGameRoleFields() {
         const form = document.getElementById("memberForm");
         const out = form.elements.namedItem("left_guild").checked;
+        const owner = form.elements.namedItem("community_role").value === "owner";
         const choices = [...form.querySelectorAll('[name="current_branches"]:checked')];
         const branches = choices.some((choice) => choice.closest(".branch-choice-all"))
             ? roleOptions.branches
             : choices.flatMap((choice) => extractBranchNumbers(choice.value).map((branch) => `HAL ${branch}`));
         form.querySelectorAll("[data-game-branch]").forEach((select) => {
-            const visible = !out && branches.includes(select.dataset.gameBranch);
+            const visible = !out && !owner && branches.includes(select.dataset.gameBranch);
             select.closest("label").hidden = !visible;
             select.disabled = !visible;
             if (!visible) select.value = "";
@@ -288,8 +303,12 @@
                 ? capacity.roles.map((role) => `${role.label}: ${role.count}/${role.limit}`).join(" · ")
                 : "";
         });
+        document.getElementById("memberGameRoleLegend").textContent = owner
+            ? "Chủ quân đoàn — toàn bộ 6 HAL" : "Quyền trong game — theo từng HAL";
+        document.getElementById("memberLegacyRole").hidden = owner || !form.elements.namedItem("role").value;
         document.getElementById("memberGameRoleHint").textContent = out
             ? "Đã out: quyền game sẽ được bỏ khi lưu. Vai trò trong box được quản lý riêng."
+            : owner ? "Quản lý toàn bộ 6 HAL, không cần chọn quyền từng nhánh. Chủ quân đoàn không chiếm suất Quyền chủ hoặc Kì cựu. Nếu đang giữ quyền từng nhánh, các suất đó sẽ được giải phóng khi lưu."
             : !branches.length ? "Chọn các quân đoàn đang tham gia ở phía trên để ghi nhận quyền game."
                 : "Mỗi HAL: 1 Quyền chủ và 3 Kì cựu. Inactive vẫn giữ suất; chỉ bỏ quyền hoặc out mới nhả suất. Chưa xác nhận không có nghĩa là Thành viên.";
     }
@@ -508,6 +527,7 @@
                 cell.append(gameNameWithCopy(member));
             } else {
                 cell.textContent = member[field] || "";
+                if (field === "full_name" || field === "status") cell.title = member[field] || "";
             }
             row.append(cell);
         });
@@ -537,6 +557,7 @@
         const text = document.createElement("span");
         text.className = "game-name-text";
         text.textContent = gameName;
+        text.title = gameName;
         const button = document.createElement("button");
         button.type = "button";
         button.className = "copy-game-button";
@@ -688,7 +709,7 @@
         const legacyRole = document.getElementById("memberLegacyRole");
         legacyRole.hidden = !member || !member.role;
         legacyRole.textContent = member && member.role
-            ? `Chức vụ cũ (tham khảo): ${member.role}. Hãy xác nhận vai trò box và quyền game riêng; hệ thống không tự phân loại.`
+            ? `Chức vụ cũ (tham khảo): ${member.role}. Vai trò box và quyền game được lưu riêng.`
             : "";
         document.getElementById("memberDialogTitle").textContent = member ? "Cập nhật thành viên" : "Thêm thành viên";
         if (member) {
@@ -823,6 +844,7 @@
     });
 
     document.getElementById("leftGuild").addEventListener("change", syncOutStatus);
+    document.querySelector('[name="community_role"]').addEventListener("change", updateGameRoleFields);
     document.getElementById("renamedForGuild").addEventListener("change", () => {
         normalizeGameNameInput();
         syncGameNamePreview();

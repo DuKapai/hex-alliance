@@ -31,9 +31,12 @@ function currentGameBranches(member) {
 }
 
 function normalizeGameRoles(value, member) {
-    if (value === undefined) return Number(member.left_guild) === 1 ? [] : null;
+    if (value === undefined) return member.community_role === "owner" || Number(member.left_guild) === 1 ? [] : null;
     if (!Array.isArray(value) || value.length > GAME_BRANCHES.length) {
         throw new Error("Quyền trong game phải là danh sách theo từng nhánh HAL.");
+    }
+    if (member.community_role === "owner" && value.length) {
+        throw new Error("Chủ quân đoàn quản lý toàn bộ 6 HAL, không cần gán quyền game từng nhánh.");
     }
     const branches = currentGameBranches(member);
     const seen = new Set();

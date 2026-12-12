@@ -447,6 +447,7 @@ function createApp(options = {}) {
         let gameRoles;
         try {
             member = normalizeMember(req.body || {}, existing.renamed_for_guild);
+            member.community_role = member.community_role ?? existing.community_role;
             gameRoles = normalizeGameRoles(req.body && req.body.game_roles, member);
             if (gameRoles === null) gameRoles = normalizeGameRoles(existingGameRoles, member);
         } catch (error) {

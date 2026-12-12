@@ -6,8 +6,16 @@
     <meta name="theme-color" content="#08090d">
     <meta name="description" content="Bảng quản lý thành viên nội bộ HEX ALLIANCE.">
     <title>Bảng thành viên | HEXϟALLIANCE</title>
+    <script>
+        // Static dev servers on loopback cannot resolve the extensionless path; production hosts can.
+        (function () {
+            var loc = window.location;
+            if (/^(localhost|127\.0\.0\.1|\[::1\])$/.test(loc.hostname) || !/\/members\.html$/.test(loc.pathname) || !window.history.replaceState) return;
+            window.history.replaceState(window.history.state, "", loc.pathname.replace(/\.html$/, "") + loc.search + loc.hash);
+        })();
+    </script>
     <link rel="stylesheet" href="hex-alliance.css?v=11">
-    <link rel="stylesheet" href="members.css?v=19">
+    <link rel="stylesheet" href="members.css?v=21">
 </head>
 <body class="members-page">
     <header class="members-header">
@@ -200,7 +208,7 @@
                             <p>Mỗi HAL chỉ có tối đa <strong>1 Quyền chủ</strong> và <strong>3 Kì cựu</strong>. Quyền được ghi theo từng HAL, không tự có chỉ vì bạn giữ vai trò trong box.</p>
                         </section>
                     </div>
-                    <p><strong>Chủ quân đoàn:</strong> chỉ có <strong>1 người</strong> phụ trách toàn bộ 6 HAL.</p>
+                    <p><strong>Chủ quân đoàn:</strong> chỉ có <strong>1 người</strong> phụ trách toàn bộ 6 HAL. Không cần chọn quyền game từng nhánh và không chiếm suất Quyền chủ/Kì cựu.</p>
                     <p class="role-guide-example"><strong>Ví dụ:</strong> một nhánh có 5 người được giao nhiệm vụ Kì cựu. Cả 5 vẫn là Kì cựu trong box, nhưng game chỉ có 3 suất. Hai người chưa có suất game <strong>vẫn giữ vai trò và trách nhiệm được giao</strong>, không phải bị hạ chức hay đóng góp ít hơn.</p>
                     <p>Ô <strong>Chưa xác nhận</strong> nghĩa là thông tin trên bảng cần được Ban quản lý xác nhận lại, không có nghĩa là mất chức.</p>
                     <h4>Nhận vai trò thì cần làm gì?</h4>
@@ -306,7 +314,7 @@
                 <input type="hidden" name="role" id="memberLegacyRoleValue">
                 <p class="member-legacy-role" id="memberLegacyRole" hidden></p>
                 <fieldset class="branch-choice-group member-game-role-group">
-                    <legend>Quyền trong game — theo từng HAL</legend>
+                    <legend id="memberGameRoleLegend">Quyền trong game — theo từng HAL</legend>
                     <p id="memberGameRoleHint" class="member-role-note"></p>
                     <div class="member-game-role-fields" id="memberGameRoles"></div>
                 </fieldset>
@@ -361,6 +369,6 @@
     </dialog>
     <script src="api-config.js?v=2"></script>
     <script src="member-game-name.js?v=1"></script>
-    <script src="members.js?v=18"></script>
+    <script src="members.js?v=20"></script>
 </body>
 </html>
