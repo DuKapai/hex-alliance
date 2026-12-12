@@ -1026,6 +1026,19 @@
         clearTimeout(debounceTimer);
         debounceTimer = setTimeout(() => loadMembers().catch((error) => showMessage(workspaceMessage, error.message)), 200);
     });
+    document.getElementById("memberSearch").addEventListener("keydown", (event) => {
+        if (event.key === "Enter" && mobileQuery.matches) event.currentTarget.blur();
+    });
+
+    // iOS pins fixed bars to the layout viewport, so the tab bar floats mid-screen above the keyboard.
+    const TEXT_ENTRY = 'input:not([type="checkbox"]):not([type="radio"]):not([type="button"]):not([type="submit"]):not([type="hidden"]), textarea';
+    function syncTypingState() {
+        const active = document.activeElement;
+        document.body.classList.toggle("is-typing", Boolean(mobileQuery.matches && active && active.matches(TEXT_ENTRY)));
+    }
+    document.addEventListener("focusin", syncTypingState);
+    document.addEventListener("focusout", () => setTimeout(syncTypingState, 0));
+    mobileQuery.addEventListener("change", syncTypingState);
     FILTER_IDS.forEach((id) => {
         document.getElementById(id).addEventListener("change", () => {
             updateFilterState();

@@ -877,6 +877,8 @@
     .members-confirm-dialog { width: calc(100% - 2rem); max-width: 400px }
     .members-confirm-dialog form { gap: .8rem }
     .members-confirm-icon { width: 56px; height: 56px }
+    body.is-typing .members-tabs,
+    body.is-typing #addMemberButton { display: none }
 }
 @media (max-width: 359px) {
     #editAccessButton { white-space: normal }
