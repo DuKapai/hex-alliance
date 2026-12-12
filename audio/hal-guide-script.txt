@@ -1,0 +1,62 @@
+KỊCH BẢN GIỌNG ĐỌC HƯỚNG DẪN VIÊN HAL
+Tệp âm thanh hoàn chỉnh: audio/hal-guide.wav
+Phong cách: giọng nam trầm ấm, nghiêm túc, chuyên nghiệp như lễ tân giới thiệu thương hiệu; hào hùng, đoàn kết, mời gọi tham gia; ngữ điệu tiếng Việt tự nhiên.
+Lưu ý phát âm: "Hex Alliance" đọc theo tiếng Anh (Hếch Ơ-lai-ần); "HAL" đọc từng chữ (Hát - Ây - En/Eo).
+
+------------------------------------------------------------
+
+[1] MỞ ĐẦU
+Xin chào, và chào mừng bạn đến với Hex Alliance.
+Sáu nhánh, một đội hình. Cùng phối hợp, cùng hỗ trợ, cùng phát triển.
+Tại đây, mỗi người một sở trường, nhưng tất cả cùng chung một mục tiêu: chiến thắng, như một tập thể.
+
+[2] SÁU NHÁNH
+Nhánh một, Tác chiến tự do. Chiến đấu linh hoạt, không giới hạn vũ khí hay phương thức tác chiến. Chủ động thích nghi, thay đổi chiến thuật và phát huy khả năng cá nhân theo từng tình huống.
+
+Nhánh hai, Cấu rỉa. Gây sát thương liên tục ở tầm trung và xa để làm suy yếu đối phương, phá bom keo và tạo áp lực. Ưu tiên kiểm soát vị trí, giữ khoảng cách và bào mòn tài nguyên địch trước giao tranh trực diện.
+
+Nhánh ba, Tấn công. Triển khai tấn công trực diện, áp sát và đột phá đội hình đối phương. Đề cao tốc độ, phản xạ và sức ép trong giao tranh cự ly gần.
+
+Nhánh bốn, Công binh. Đòi hỏi tư duy chiến thuật và kinh nghiệm: căn góc, tính thời gian lựu đạn đếm ngược để ném đúng lúc; đọc địa hình, dự đoán các ngõ ngách đối phương có thể đi qua để đặt mìn đón đầu.
+
+Nhánh năm, Bắn tỉa. Căn chỉnh ống ngắm, dự đoán hướng di chuyển của địch và canh thời điểm bóp cò để bắn trúng ở cự ly phù hợp. Vai trò này đòi hỏi mắt tinh, khả năng quan sát và biết ẩn mình theo địa hình.
+
+Nhánh sáu, Hỗ trợ. Duy trì sức chiến đấu của toàn đội bằng hồi phục, cứu trợ, tiếp tế và bảo vệ đồng đội; đồng thời quan sát, kịp thời báo vị trí địch để cả đội phối hợp ứng phó. Ưu tiên giao tiếp, bảo toàn quân số và hỗ trợ đội hình.
+
+[3] SÁU NHÁNH, MỘT ĐỘI HÌNH
+Quân đoàn được chia thành sáu nhánh tác chiến, mỗi nhánh đại diện cho một phong cách chiến đấu và vai trò chiến thuật. Cách phân chia giúp phát huy thế mạnh cá nhân, tăng khả năng phối hợp và mở rộng lựa chọn chiến thuật trong từng trận đấu.
+
+Định hướng chung: chuyên môn để phối hợp, không phải giới hạn.
+Sáu nhánh có thế mạnh riêng nhưng luôn bổ trợ lẫn nhau, cùng xây dựng một quân đoàn có tổ chức, kỷ luật và phối hợp hiệu quả trong mọi tình huống.
+Các nhánh chỉ thể hiện vai trò và phong cách đặc trưng, không khóa vai trò hay bắt buộc thành viên chỉ được chơi theo một cách. Mỗi người có thể thay đổi vũ khí, chiến thuật hoặc hỗ trợ nhánh khác tùy sở trường và nhu cầu của đội hình.
+Đây là cách phân chia chuyên môn do quân đoàn xây dựng, không phải hệ thống cấp bậc hay phân lớp chính thức trong Free Fire.
+
+[4] THÔNG BÁO QUÂN ĐOÀN
+Nhằm duy trì hoạt động ổn định và phát triển lâu dài, quyền quản lý và điều hành Quân Đoàn hiện được giao cho Hội đồng Ban Quản Trị và các thành viên kỳ cựu.
+Hiện tại, HAL đã có đầy đủ sáu chi nhánh, tương ứng với định hướng Hex bằng sáu, nhằm phát triển thương hiệu, mở rộng cộng đồng và tạo nền tảng góp phần cho định hướng vận hành hệ thống game, server riêng của chủ quân đoàn trong tương lai.
+
+Định hướng hoạt động:
+Không thưởng tiền, trừ thành viên thâm niên và tích cực, có trách nhiệm.
+Không duy trì thành viên AFK hoặc không hoạt động mà không báo trước.
+Ưu tiên thành viên nghiêm túc, có trách nhiệm và tham gia hoạt động.
+Thành viên tham gia Quân Đoàn Chiến đều đặn được duy trì vị trí, chức vụ trên các nền tảng của HAL.
+Thành viên không còn phù hợp có thể chủ động thông báo để rời HAL.
+
+Trách nhiệm kỳ cựu sáu chi nhánh:
+Thu thập thông tin đầy đủ của thành viên trong chi nhánh.
+Điền và cập nhật thông tin vào bảng chung.
+Định kỳ kiểm tra tình trạng hoạt động.
+Cập nhật ngay khi thành viên đổi chi nhánh, ngừng hoạt động hoặc rời HAL.
+
+Hướng dẫn và bảng cập nhật thông tin:
+Kỳ cựu, phụ trách sáu chi nhánh sử dụng bảng để thu thập và cập nhật thông tin thành viên.
+Quy trình: kỳ cựu thu thập thông tin, điền đầy đủ, kiểm tra định kỳ, cập nhật khi có thay đổi.
+Không tự ý thay đổi cấu trúc hoặc tên cột trong bảng.
+Thành viên đã vào quân đoàn trong game nhưng chưa tham gia Box Chat, vui lòng tham gia để cập nhật thông tin và nhận thông báo từ HAL.
+Đề nghị mọi thành viên phối hợp thực hiện để HAL duy trì cộng đồng ổn định, nghiêm túc và lâu dài.
+Trân trọng.
+
+[5] KẾT
+Hex Alliance. Sáu nhánh, một đội hình.
+Vận hành đa tuyến, thống nhất chỉ huy.
+Hãy cùng chúng tôi viết nên câu chuyện của quân đoàn. Gia nhập ngay hôm nay.

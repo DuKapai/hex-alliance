@@ -920,6 +920,35 @@
         }
     });
 
+    /* a successful member-table login (members.js) turns the master volume to 0 and stops the voice guide:
+       open tabs react via the storage event, the same tab on its next load or back-navigation */
+    var MEMBER_LOGIN_KEY = "hal-member-login";
+
+    function silenceAfterMemberLogin() {
+        guideWasPlaying = false;
+        if (!guideAudio.paused) guideAudio.pause();
+        if (parseInt(musicVolume.value, 10) > 0) {
+            musicVolume.value = 0;
+            musicVolume.dispatchEvent(new Event("input"));
+        }
+    }
+
+    function consumePendingMemberLogin() {
+        try {
+            if (!sessionStorage.getItem(MEMBER_LOGIN_KEY)) return;
+            sessionStorage.removeItem(MEMBER_LOGIN_KEY);
+        } catch (error) {
+            return;
+        }
+        silenceAfterMemberLogin();
+    }
+
+    window.addEventListener("storage", function(event) {
+        if (event.key === MEMBER_LOGIN_KEY && event.newValue) silenceAfterMemberLogin();
+    });
+    window.addEventListener("pageshow", consumePendingMemberLogin);
+    consumePendingMemberLogin();
+
     function fill(el) {
         var v = (el.value - el.min) / (el.max - el.min) * 100;
         el.style.setProperty("--fill", v + "%");

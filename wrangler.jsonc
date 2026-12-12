@@ -1,0 +1,18 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "hex-alliance-api",
+  "main": "workers/api/index.mjs",
+  "compatibility_date": "2026-12-11",
+  "workers_dev": true,
+  "vars": {
+    "ALLOWED_ORIGINS": "https://dukapai.github.io,http://localhost:5500,http://127.0.0.1:5500"
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "hex-alliance-db",
+      "database_id": "c014eb94-d5e8-46a3-a546-b2f339da5542",
+      "migrations_dir": "workers/api/migrations"
+    }
+  ]
+}

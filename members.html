@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="Bảng quản lý thành viên nội bộ HEX ALLIANCE.">
+    <title>Bảng thành viên | HEXϟALLIANCE</title>
+    <link rel="stylesheet" href="hex-alliance.css?v=11">
+    <link rel="stylesheet" href="members.css?v=10">
+</head>
+<body class="members-page">
+    <header class="members-header">
+        <a class="brand" href="./"><i></i>HexϟAlliance</a>
+        <a class="members-back" href="./">Quay lại trang chính</a>
+    </header>
+    <main class="members-shell">
+        <section class="members-login" id="loginGate">
+            <span class="sheet-tag">Khu vực nội bộ</span>
+            <h1>Bảng quản lý thành viên</h1>
+            <p>Nhập mật khẩu xem để mở dữ liệu. Cần mật khẩu riêng để bật chế độ chỉnh sửa.</p>
+            <form id="viewForm" novalidate>
+                <label for="viewPassword">Mật khẩu xem</label>
+                <div class="members-password-field">
+                    <div class="members-password-control">
+                        <input id="viewPassword" type="password" autocomplete="current-password" aria-describedby="loginMessage" required>
+                        <button class="members-password-toggle" type="button" data-password-toggle="viewPassword"
+                            aria-label="Hiện mật khẩu" aria-pressed="false">Hiện</button>
+                    </div>
+                    <button class="members-button" type="submit">Mở bảng</button>
+                </div>
+            </form>
+            <p class="members-message" id="loginMessage" role="alert" hidden></p>
+        </section>
+
+        <section id="workspace" hidden>
+            <div class="members-title-row">
+                <div>
+                    <span class="sheet-tag">HEX ALLIANCE / Quản lý</span>
+                    <h1>Bảng thành viên</h1>
+                </div>
+                <div class="members-actions">
+                    <button class="members-button secondary" id="editAccessButton" type="button">Kích hoạt chỉnh sửa</button>
+                    <button class="members-button secondary" id="logoutButton" type="button">Đăng xuất</button>
+                </div>
+            </div>
+            <p class="members-message" id="workspaceMessage" role="status" hidden></p>
+            <div class="members-tabs" role="tablist" aria-label="Các sheet">
+                <button type="button" role="tab" aria-selected="true" data-tab="dashboard">Dashboard</button>
+                <button type="button" role="tab" aria-selected="false" data-tab="members">HEX ALLIANCE</button>
+                <button type="button" role="tab" aria-selected="false" data-tab="instructions">HƯỚNG DẪN</button>
+            </div>
+
+            <section class="members-panel" id="dashboardPanel" role="tabpanel">
+                <div class="members-panel-heading">
+                    <div><h2>Tổng quan dữ liệu</h2><p>Thống kê được tính lại từ các bản ghi hiện tại.</p></div>
+                    <button class="members-button secondary" type="button" data-refresh>Tải lại dữ liệu</button>
+                </div>
+                <div class="members-kpis" id="dashboardKpis"></div>
+                <div class="members-card capacity-card">
+                    <div class="capacity-heading">
+                        <div>
+                            <h3>Sức chứa thành viên Active trong quân đoàn</h3>
+                            <p class="chart-caption">Mỗi nhánh tối đa 55 thành viên · 6 nhánh</p>
+                        </div>
+                        <strong id="capacityTotal">0 / 330</strong>
+                    </div>
+                    <div class="capacity-progress" id="capacityProgress" role="progressbar"
+                        aria-label="Thành viên Active so với sức chứa tối đa" aria-valuemin="0"
+                        aria-valuemax="330" aria-valuenow="0">
+                        <span class="capacity-progress-fill" id="capacityProgressFill"></span>
+                    </div>
+                    <p class="capacity-summary" id="capacitySummary"></p>
+                    <div class="capacity-branch-list" id="capacityStats" role="list"></div>
+                </div>
+                <div class="members-dashboard-grid">
+                    <div class="members-card">
+                        <h3>Phân bố theo quân đoàn</h3>
+                        <p class="chart-caption">Số thành viên hiện diện tại từng HAL.</p>
+                        <div class="chart-list" id="branchStats" role="list"></div>
+                    </div>
+                    <div class="members-card">
+                        <h3>Cơ cấu chức vụ</h3>
+                        <p class="chart-caption">Số lượng thành viên theo chức vụ.</p>
+                        <div class="chart-list role-chart" id="roleStats" role="list"></div>
+                    </div>
+                    <div class="members-card activity-card">
+                        <h3>Trạng thái hoạt động</h3>
+                        <div class="activity-chart-layout">
+                            <div class="activity-donut" id="activityChart" role="img" aria-label="Biểu đồ trạng thái hoạt động">
+                                <div class="activity-donut-center">
+                                    <strong id="activeRate">0%</strong>
+                                    <span>Active</span>
+                                </div>
+                            </div>
+                            <div class="activity-legend">
+                                <div><span class="activity-dot active"></span><span>Active</span><strong id="activeCount">0</strong></div>
+                                <div><span class="activity-dot inactive"></span><span>Inactive</span><strong id="inactiveCount">0</strong></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <section class="members-panel" id="membersPanel" role="tabpanel" hidden>
+                <div class="members-panel-heading">
+                    <div><h2>Danh sách HEX ALLIANCE</h2><p id="memberCount"></p></div>
+                    <button class="members-button" id="addMemberButton" type="button" hidden>Thêm thành viên</button>
+                </div>
+                <div class="members-filters">
+                    <label>Tìm kiếm<input id="memberSearch" type="search" placeholder="Họ tên, tên game, chi nhánh"></label>
+                    <label>Chi nhánh<select id="branchFilter"><option value="">Tất cả chi nhánh</option></select></label>
+                    <label>Chức vụ<select id="roleFilter"><option value="">Tất cả chức vụ</option></select></label>
+                    <label>Quân đoàn<select id="guildStatusFilter">
+                        <option value="">Tất cả</option>
+                        <option value="in">Đang ở quân đoàn</option>
+                        <option value="out">Đã out quân đoàn</option>
+                    </select></label>
+                </div>
+                <div class="members-branch-legend" aria-label="Màu theo chi nhánh">
+                    <span>Nhánh trực thuộc:</span>
+                    <span class="branch-badge branch-badge-1">HAL 1</span>
+                    <span class="branch-badge branch-badge-2">HAL 2</span>
+                    <span class="branch-badge branch-badge-3">HAL 3</span>
+                    <span class="branch-badge branch-badge-4">HAL 4</span>
+                    <span class="branch-badge branch-badge-5">HAL 5</span>
+                    <span class="branch-badge branch-badge-6">HAL 6</span>
+                </div>
+                <div class="members-table-wrap">
+                    <table class="roster-table">
+                        <thead><tr>
+                            <th>STT</th><th>Họ tên</th><th>Năm sinh</th><th>Tên game</th>
+                            <th>Chi nhánh trực thuộc</th><th>Đang ở các quân đoàn</th>
+                            <th>Chức vụ</th><th>Trạng thái</th><th>Ghi chú</th><th>Cột 1</th><th class="edit-column" hidden>Thao tác</th>
+                        </tr></thead>
+                        <tbody id="memberRows"></tbody>
+                    </table>
+                </div>
+                <p class="members-empty" id="emptyMembers" hidden>Không có dữ liệu phù hợp.</p>
+            </section>
+
+            <section class="members-panel" id="instructionsPanel" role="tabpanel" hidden>
+                <h2>Hướng dẫn sử dụng</h2>
+                <p class="guide-intro">Làm từng bước nhé. Số thứ tự tự xếp lại, bạn không cần nhập.</p>
+                <div class="guide-grid">
+                    <article class="members-card guide-card">
+                        <span class="guide-number">1</span>
+                        <h3>Mở danh sách</h3>
+                        <p>Bấm <strong>HEX ALLIANCE</strong> để xem các thành viên. Gõ tên vào ô tìm kiếm nếu muốn tìm một người.</p>
+                    </article>
+                    <article class="members-card guide-card">
+                        <span class="guide-number">2</span>
+                        <h3>Bật quyền sửa</h3>
+                        <p>Bấm <strong>Kích hoạt chỉnh sửa</strong> rồi nhập mật khẩu sửa. Nếu chỉ xem thì không cần làm bước này.</p>
+                    </article>
+                    <article class="members-card guide-card">
+                        <span class="guide-number">3</span>
+                        <h3>Thêm thành viên</h3>
+                        <p>Bấm <strong>Thêm thành viên</strong>, điền thông tin, chọn chi nhánh và trạng thái, rồi bấm <strong>Lưu</strong>.</p>
+                    </article>
+                    <article class="members-card guide-card">
+                        <span class="guide-number">4</span>
+                        <h3>Sửa thông tin</h3>
+                        <p>Bấm <strong>Sửa</strong> ở dòng cần đổi. Tích <strong>Đã out quân đoàn</strong> nếu người đó đã rời, rồi bấm <strong>Lưu</strong>. Ghi chú cũ vẫn được giữ.</p>
+                    </article>
+                    <article class="members-card guide-card">
+                        <span class="guide-number">5</span>
+                        <h3>Lọc danh sách</h3>
+                        <p>Dùng bộ lọc Quân đoàn, chi nhánh hoặc chức vụ để tìm người. Số thứ tự sẽ tự xếp lại theo kết quả.</p>
+                    </article>
+                    <article class="members-card guide-card">
+                        <span class="guide-number">6</span>
+                        <h3>Xem tổng quan</h3>
+                        <p>Quay lại <strong>Dashboard</strong> để xem số Active, chỗ còn trống và sức chứa tối đa của 6 nhánh.</p>
+                    </article>
+                </div>
+            </section>
+        </section>
+    </main>
+
+    <dialog class="members-dialog" id="editAccessDialog">
+        <form id="editAccessForm" novalidate>
+            <h2>Kích hoạt chỉnh sửa</h2>
+            <p>Nhập mật khẩu chỉnh sửa riêng. Quyền xem vẫn được giữ nguyên nếu nhập sai.</p>
+            <label for="editPassword">Mật khẩu chỉnh sửa</label>
+            <div class="members-password-control">
+                <input id="editPassword" type="password" autocomplete="current-password" aria-describedby="editAccessMessage" required>
+                <button class="members-password-toggle" type="button" data-password-toggle="editPassword"
+                    aria-label="Hiện mật khẩu" aria-pressed="false">Hiện</button>
+            </div>
+            <p class="members-message" id="editAccessMessage" role="alert" hidden></p>
+            <div class="members-dialog-actions">
+                <button class="members-button secondary" type="button" data-close-dialog>Hủy</button>
+                <button class="members-button" type="submit">Kích hoạt</button>
+            </div>
+        </form>
+    </dialog>
+
+    <dialog class="members-dialog" id="memberDialog">
+        <form id="memberForm">
+            <h2 id="memberDialogTitle">Thêm thành viên</h2>
+            <input type="hidden" id="memberId">
+            <input type="hidden" name="serial_number">
+            <div class="member-form-grid">
+                <label>Họ tên<input name="full_name" maxlength="500"></label>
+                <label>Năm sinh<input name="birth_year" maxlength="50"></label>
+                <label>Tên game<input name="game_name" maxlength="500"></label>
+                <label>Chi nhánh trực thuộc<select name="home_branch"></select></label>
+                <fieldset class="branch-choice-group">
+                    <legend>Đang ở các quân đoàn</legend>
+                    <div class="branch-choice-list" id="currentBranchChoices"></div>
+                </fieldset>
+                <label>Chức vụ<select name="role"></select></label>
+                <label>Trạng thái<select name="activity_status">
+                    <option value="active">Active</option>
+                    <option value="inactive">Inactive</option>
+                </select></label>
+                <label class="member-checkbox-label" for="leftGuild">
+                    <input type="checkbox" id="leftGuild" name="left_guild">
+                    <span>Đã out quân đoàn</span>
+                </label>
+                <label>Ghi chú<input name="status" maxlength="500"></label>
+                <label>Cột 1<input name="column_1" maxlength="500"></label>
+            </div>
+            <p class="members-message" id="memberFormMessage" role="alert" hidden></p>
+            <div class="members-dialog-actions">
+                <button class="members-button secondary" type="button" data-close-dialog>Hủy</button>
+                <button class="members-button" type="submit">Lưu</button>
+            </div>
+        </form>
+    </dialog>
+    <script src="api-config.js?v=2"></script>
+    <script src="members.js?v=11"></script>
+</body>
+</html>
