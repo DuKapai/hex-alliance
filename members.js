@@ -324,7 +324,6 @@
         const row = document.createElement("tr");
         const homeBranch = extractBranchNumbers(member.home_branch)[0];
         if (homeBranch) row.classList.add(`branch-row-${homeBranch}`);
-        if (isOutOfGuild(member)) row.classList.add("member-row-out");
         const fields = ["serial_number", "full_name", "birth_year", "game_name",
             "home_branch", "current_branches", "role", "activity_status", "status", "column_1"];
         fields.forEach((field) => {
@@ -334,16 +333,11 @@
             } else if (field === "home_branch" || field === "current_branches") {
                 renderBranchCell(cell, member[field]);
             } else if (field === "activity_status") {
+                const inactive = member.activity_status === "inactive" || isOutOfGuild(member);
                 const badge = document.createElement("span");
-                badge.className = `activity-badge ${member.activity_status === "inactive" ? "inactive" : "active"}`;
-                badge.textContent = member.activity_status === "inactive" ? "Inactive" : "Active";
+                badge.className = `activity-badge ${inactive ? "inactive" : "active"}`;
+                badge.textContent = inactive ? "Inactive" : "Active";
                 cell.append(badge);
-                if (isOutOfGuild(member)) {
-                    const outBadge = document.createElement("span");
-                    outBadge.className = "activity-badge inactive";
-                    outBadge.textContent = "Đã out";
-                    cell.append(outBadge);
-                }
             } else {
                 cell.textContent = member[field] || "";
             }
@@ -486,6 +480,12 @@
         }
     });
 
+    document.getElementById("leftGuild").addEventListener("change", (event) => {
+        if (event.currentTarget.checked) {
+            document.getElementById("memberForm").elements.namedItem("activity_status").value = "inactive";
+        }
+    });
+
     document.getElementById("addMemberButton").addEventListener("click", () => openMemberDialog(null));
     document.getElementById("memberForm").addEventListener("submit", async (event) => {
         event.preventDefault();
@@ -497,6 +497,7 @@
             .map((checkbox) => checkbox.value)
             .join(", ");
         values.left_guild = form.elements.namedItem("left_guild").checked;
+        if (values.left_guild) values.activity_status = "inactive";
         const id = document.getElementById("memberId").value;
         try {
             await request(id ? `/api/members/${id}` : "/api/members", {

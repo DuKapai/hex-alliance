@@ -182,11 +182,10 @@
 .branch-badge-6, .branch-row-6, .branch-choice-6, .chart-bar-branch-6, .capacity-branch-fill.branch-6 { --branch-color: #95ed78; --branch-rgb: 149,237,120 }
 .branch-badge[class*="branch-badge-"] { color: var(--branch-color); border-color: rgba(var(--branch-rgb), .42); background: rgba(var(--branch-rgb), .12) }
 .roster-table tr[class*="branch-row-"] td:first-child { box-shadow: inset 3px 0 var(--branch-color) }
-.member-row-out td:nth-child(8) { color: #ffb0a8 }
-.members-table-wrap { width: 100%; overflow: auto; border: 1px solid rgba(255,196,61,.14); border-radius: 6px }
+.members-table-wrap { width: 100%; max-height: calc(100vh - 6rem); max-height: calc(100dvh - 6rem); overflow: auto; border: 1px solid rgba(255,196,61,.14); border-radius: 6px }
 .members-table-wrap table { width: 100%; border-collapse: collapse; text-align: left; font-size: .86rem; line-height: 1.45 }
 .members-table-wrap th, .members-table-wrap td { padding: .7rem; border-bottom: 1px solid rgba(255,255,255,.08); vertical-align: top }
-.members-table-wrap th { position: sticky; top: 0; background: #15161a; color: var(--accent, #ffc43d); white-space: nowrap }
+.members-table-wrap th { position: sticky; top: 0; z-index: 2; background: #15161a; color: var(--accent, #ffc43d); white-space: nowrap; box-shadow: inset 0 -1px rgba(255,196,61,.28) }
 .members-table-wrap tr:last-child td { border-bottom: 0 }
 .roster-table { min-width: 1200px }
 .roster-table td { min-width: 92px; max-width: 240px; overflow-wrap: anywhere }
@@ -196,7 +195,7 @@
 .members-empty { padding: 2rem; text-align: center; color: var(--ink-2, #c0bdaf) }
 .members-message { color: #ff9a9a; line-height: 1.5 }
 .members-message[hidden] { display: none }
-.members-dialog { width: min(650px, calc(100% - 2rem)); max-height: 90vh; overflow: auto; padding: 1.3rem; border: 1px solid rgba(255,196,61,.35); border-radius: 10px; background: #111214; color: var(--ink, #f3efe3) }
+.members-dialog { position: fixed; inset: 0; margin: auto; width: min(650px, calc(100% - 2rem)); max-height: 90vh; overflow: auto; padding: 1.3rem; border: 1px solid rgba(255,196,61,.35); border-radius: 10px; background: #111214; color: var(--ink, #f3efe3) }
 .members-dialog::backdrop { background: rgba(0,0,0,.75) }
 .members-dialog h2 { margin: 0; font-size: 1.25rem }
 .members-dialog p { color: var(--ink-2, #c0bdaf); line-height: 1.5 }
